@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
       }],
       payer: { email: user.email },
       external_reference: `${user.id}|${plan.id}`,
-      metadata: { user_id: user.id, plan_id: plan.id },
+      metadata: { user_id: user.id, plan_id: plan.id, price },
       notification_url: notificationUrl,
       back_urls: {
         success: `${origin}/planos?mp=success`,

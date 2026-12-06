@@ -56,6 +56,18 @@ Deno.serve(async (req) => {
     const phone = String(body.phone || '').replace(/\D/g, '')
     const text = String(body.text || '').trim()
     if (phone.length < 10 || !text) return json({ ok: false, reason: 'Informe telefone e texto' }, 400)
+    if (text.length > 1000) return json({ ok: false, reason: 'Texto muito longo' }, 400)
+    // Teste é para conferir a conexão, não para disparo em massa (risco de banimento do número).
+    const umaHoraAtras = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+    const { count: testesRecentes } = await admin
+      .from('notifications')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', workspaceId)
+      .like('idempotency_key', `${workspaceId}:test:%`)
+      .gte('created_at', umaHoraAtras)
+    if ((testesRecentes || 0) >= 5) {
+      return json({ ok: false, reason: 'Limite de 5 testes por hora. Tente mais tarde.' }, 429)
+    }
     const now = new Date().toISOString()
     const { error } = await admin.from('notifications').insert({
       user_id: workspaceId,

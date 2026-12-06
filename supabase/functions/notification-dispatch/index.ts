@@ -91,9 +91,36 @@ async function enqueuePaymentReminders(admin: ReturnType<typeof createClient>, n
     .eq('type', 'MENSALISTA')
   const scheduledFor = morningSaoPauloIso(now)
   const minute = scheduledFor.slice(0, 10) + 'T08:00'
-  for (const cli of clientes || []) {
-    if (!cli.phone) continue
-    if (!dueToday(Number(cli.monthly_due_day) || 10, now)) continue
+  const vencendo = (clientes || []).filter((cli) => cli.phone && dueToday(Number(cli.monthly_due_day) || 10, now))
+  if (!vencendo.length) return
+
+  // Salão bloqueado não manda cobrança.
+  const salonIds = [...new Set(vencendo.map((cli) => cli.user_id))]
+  const { data: saloes } = await admin.from('profiles').select('id, is_blocked').in('id', salonIds)
+  const bloqueados = new Set((saloes || []).filter((p) => p.is_blocked).map((p) => p.id))
+
+  // Mensalidade com vencimento hoje já quitada ou cancelada: não cobra de novo.
+  // Sem cobrança registrada (ou sem a tabela da 040), mantém o lembrete como antes.
+  const hojeSp = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(now)
+  const { data: cobrancas, error: cobrancasErr } = await admin
+    .from('financial_charges')
+    .select('client_id, status')
+    .eq('kind', 'MENSALIDADE')
+    .eq('due_date', hojeSp)
+    .in('client_id', vencendo.map((cli) => cli.id))
+  const abertas = new Set<string>()
+  const comCobranca = new Set<string>()
+  if (!cobrancasErr) {
+    for (const c of cobrancas || []) {
+      const id = String(c.client_id)
+      comCobranca.add(id)
+      if (c.status === 'PENDENTE' || c.status === 'PARCIAL') abertas.add(id)
+    }
+  }
+
+  for (const cli of vencendo) {
+    if (bloqueados.has(cli.user_id)) continue
+    if (comCobranca.has(String(cli.id)) && !abertas.has(String(cli.id))) continue
     const text = textoMensalidade(cli.name || 'Cliente', cli.monthly_fee)
     await admin.from('notifications').upsert({
       user_id: cli.user_id,
