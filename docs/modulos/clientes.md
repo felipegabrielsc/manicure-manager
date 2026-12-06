@@ -43,3 +43,7 @@ Nome é obrigatório. WhatsApp é obrigatório só com as mensagens automáticas
 ## K. Impacto
 
 Mudar `type`, `monthly_fee` ou o vencimento muda a aba Mensalidades. Mudar `package_used` na mão quebra a contagem da conclusão.
+
+## Multissegmento e auditoria (045–049)
+
+A ficha da cliente tem "Ficha técnica" (047): fórmula, tipo, alergia, teste e observação. Alergia aparece em destaque.

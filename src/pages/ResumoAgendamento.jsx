@@ -11,7 +11,12 @@ export default function ResumoAgendamento() {
 
   useEffect(() => {
     async function fetchAgendamento() {
-      const { data, error } = await supabase.rpc('get_resumo_agendamento', { p_id: id })
+      // O link usa o token aleatório do agendamento (045). Id numérico não abre:
+      // seria possível ler os agendamentos de todo mundo trocando o número.
+      const token = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id)) ? id : null
+      const { data, error } = token
+        ? await supabase.rpc('get_resumo_publico', { p_token: token })
+        : { data: null, error: null }
 
       if (error || !data?.ok) {
         if (error) console.error(error)
@@ -23,6 +28,8 @@ export default function ResumoAgendamento() {
           agreed_price: Number(data.agreed_price || 0),
           clients: data.clients,
           services: data.services,
+          business_name: data.business_name || '',
+          address: data.address || '',
         })
       }
       setLoading(false)
@@ -44,10 +51,12 @@ export default function ResumoAgendamento() {
     const fimObj = new Date(dataObj.getTime() + duracao * 60 * 1000)
     const fim = fimObj.toISOString().replace(/-|:|\.\d\d\d/g, "")
     
-    const titulo = encodeURIComponent(`Manicure: ${agendamento.services?.name}`)
-    const detalhes = encodeURIComponent(`Agendamento com Agenda Manicure. Serviço: ${agendamento.services?.name}`)
+    const onde = agendamento.business_name ? ` — ${agendamento.business_name}` : ''
+    const titulo = encodeURIComponent(`${agendamento.services?.name || 'Atendimento'}${onde}`)
+    const detalhes = encodeURIComponent(`Serviço: ${agendamento.services?.name || 'Atendimento'}${agendamento.address ? `\nEndereço: ${agendamento.address}` : ''}`)
+    const local = agendamento.address ? `&location=${encodeURIComponent(agendamento.address)}` : ''
     
-    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${titulo}&dates=${inicio}/${fim}&details=${detalhes}`
+    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${titulo}&dates=${inicio}/${fim}&details=${detalhes}${local}`
   }
 
   return (
@@ -63,7 +72,7 @@ export default function ResumoAgendamento() {
         <div style={{ padding: '0 30px 30px 30px', marginTop: '-40px' }}>
           {/* Card Principal */}
           <div style={{ background: 'white', borderRadius: '16px', padding: '20px', boxShadow: '0 4px 15px rgba(0,0,0,0.05)', textAlign: 'center' }}>
-            <small style={{ textTransform: 'uppercase', color: '#666', fontSize: '12px', letterSpacing: '1px', fontWeight: 'bold' }}>Agendamento Confirmado</small>
+            <small style={{ textTransform: 'uppercase', color: '#666', fontSize: '12px', letterSpacing: '1px', fontWeight: 'bold' }}>{ROTULO_STATUS[agendamento.status] || 'Agendamento'}</small>
             <h2 style={{ margin: '10px 0', fontSize: '24px', color: '#1f2937' }}>{agendamento.clients?.name}</h2>
             <div style={{ background: '#eff6ff', color: '#2563eb', padding: '5px 15px', borderRadius: '20px', display: 'inline-block', fontWeight: 'bold', fontSize: '14px' }}>
               {agendamento.services?.name}
@@ -95,7 +104,7 @@ export default function ResumoAgendamento() {
                 <div style={{ background: '#f0fdf4', padding: '12px', borderRadius: '12px' }}><Share2 size={24} color="#16a34a"/></div>
                 <div>
                   <span style={{ display: 'block', fontSize: '12px', color: '#9ca3af' }}>VALOR</span>
-                  <strong style={{ color: '#16a34a' }}>R$ {agendamento.agreed_price.toFixed(2)}</strong>
+                  <strong style={{ color: '#16a34a' }}>R$ {Number(agendamento.agreed_price || 0).toFixed(2)}</strong>
                 </div>
               </div>
             )}
@@ -125,4 +134,12 @@ export default function ResumoAgendamento() {
       </div>
     </div>
   )
+}
+
+const ROTULO_STATUS = {
+  AGENDADO: 'Agendamento confirmado',
+  PENDENTE: 'Aguardando confirmação',
+  CONCLUIDO: 'Atendimento concluído',
+  CANCELADO: 'Agendamento cancelado',
+  FALTOU: 'Agendamento não realizado',
 }

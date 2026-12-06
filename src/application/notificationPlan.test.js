@@ -116,7 +116,7 @@ describe('notificationPlan', () => {
     })
     const retorno = rows.find((row) => row.type === 'client_return_reminder')
     expect(retorno.channel).toBe('whatsapp')
-    expect(retorno.payload.text).toContain('21 dias')
+    expect(retorno.payload.text).toContain('hora do retorno')
     expect(minuteInSaoPaulo(retorno.scheduled_for)).toBe(minuteInSaoPaulo(new Date(now.getTime() + 21 * 24 * 60 * 60 * 1000)))
     expect(rows.some((row) => row.type === 'client_return_reminder' && row.channel === 'push')).toBe(false)
   })

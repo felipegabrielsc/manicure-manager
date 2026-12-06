@@ -74,22 +74,47 @@ export function staffSlotsConflict(existingStaffId, bookingStaffId) {
   return existingStaffId === bookingStaffId
 }
 
+/** Duração do agendamento: a gravada nele (045), senão a do serviço, senão 60. */
+export function appointmentDuration(apt, servicesMap = {}) {
+  return Number(apt?.duration_minutes)
+    || Number(apt?.services?.duration_minutes)
+    || Number(servicesMap[apt?.service_id]?.duration_minutes)
+    || 60
+}
+
+/**
+ * Pedaços em que a profissional está ocupada. Com pausa (ex.: coloração agindo),
+ * o meio fica livre: [início, início+pausaInicio) e [início+pausaInicio+pausa, fim).
+ */
+export function occupiedRanges(start, durationMinutes, pauseStartMinutes = null, pauseMinutes = null) {
+  const begin = new Date(start)
+  const total = Number(durationMinutes) || 60
+  const ps = Number(pauseStartMinutes) || 0
+  const p = Number(pauseMinutes) || 0
+  if (ps > 0 && p > 0 && ps + p < total) {
+    return [
+      { start: begin, end: addMinutes(begin, ps) },
+      { start: addMinutes(begin, ps + p), end: addMinutes(begin, total) },
+    ]
+  }
+  return [{ start: begin, end: addMinutes(begin, total) }]
+}
+
 export function getBusyIntervals(appointments, blockedSlots, servicesMap = {}, excludeAppointmentId = null) {
   const intervals = []
 
   for (const apt of appointments || []) {
     if (excludeAppointmentId && apt.id === excludeAppointmentId) continue
     if (!ACTIVE_STATUSES.includes(apt.status)) continue
-    const start = new Date(apt.start_time)
-    const duration = apt.services?.duration_minutes
-      ?? servicesMap[apt.service_id]?.duration_minutes
-      ?? 60
-    intervals.push({
-      start,
-      end: addMinutes(start, duration),
-      type: 'appointment',
-      staffId: apt.staff_id || null,
-    })
+    const ranges = occupiedRanges(
+      apt.start_time,
+      appointmentDuration(apt, servicesMap),
+      apt.pause_start_minutes,
+      apt.pause_minutes,
+    )
+    for (const range of ranges) {
+      intervals.push({ ...range, type: 'appointment', staffId: apt.staff_id || null })
+    }
   }
 
   for (const slot of blockedSlots || []) {
@@ -97,16 +122,39 @@ export function getBusyIntervals(appointments, blockedSlots, servicesMap = {}, e
       start: new Date(slot.start_time),
       end: new Date(slot.end_time),
       type: 'blocked',
-      staffId: null,
+      staffId: slot.staff_id || null,
     })
   }
 
   return intervals
 }
 
+/** Bloqueio sem profissional fecha o salão; com profissional, só ela. */
 function intervalBlocksSlot(interval, bookingStaffId) {
-  if (interval.type === 'blocked') return true
+  if (interval.type === 'blocked') return !interval.staffId || interval.staffId === bookingStaffId
   return staffSlotsConflict(interval.staffId, bookingStaffId)
+}
+
+function rangesConflict(ranges, busy, staffId) {
+  return busy.some(b => intervalBlocksSlot(b, staffId) && ranges.some(r => overlaps(r.start, r.end, b.start, b.end)))
+}
+
+/** A profissional atende nesse dia da semana? Sem lista, atende todos. */
+export function staffWorksOn(staff, date) {
+  const days = staff?.work_days
+  if (!Array.isArray(days) || days.length === 0) return true
+  return days.map(Number).includes(new Date(date).getDay())
+}
+
+/**
+ * Livre para alguém? Com candidatas ("qualquer profissional"), basta uma livre
+ * que atenda no dia. Sem candidatas, vale a regra de staffId.
+ */
+function slotConflict(ranges, busy, staffId, candidates, date) {
+  if (Array.isArray(candidates) && candidates.length > 0 && !staffId) {
+    return !candidates.some(c => staffWorksOn(c, date) && !rangesConflict(ranges, busy, c.id))
+  }
+  return rangesConflict(ranges, busy, staffId)
 }
 
 export function validateBookingSlot({
@@ -118,6 +166,9 @@ export function validateBookingSlot({
   servicesMap = {},
   excludeAppointmentId = null,
   staffId = null,
+  staffCandidates = null,
+  pauseStartMinutes = null,
+  pauseMinutes = null,
   now = new Date(),
 }) {
   const start = new Date(startTime)
@@ -156,12 +207,10 @@ export function validateBookingSlot({
   }
 
   const busy = getBusyIntervals(appointments, blockedSlots, servicesMap, excludeAppointmentId)
+  const ranges = occupiedRanges(start, durationMinutes, pauseStartMinutes, pauseMinutes)
 
-  for (const interval of busy) {
-    if (!intervalBlocksSlot(interval, staffId)) continue
-    if (overlaps(start, end, interval.start, interval.end)) {
-      return { valid: false, reason: 'Horário indisponível ou já ocupado.' }
-    }
+  if (slotConflict(ranges, busy, staffId, staffCandidates, start)) {
+    return { valid: false, reason: 'Horário indisponível ou já ocupado.' }
   }
 
   return { valid: true }
@@ -176,16 +225,19 @@ export function generateAvailableSlots({
   servicesMap = {},
   slotStepMinutes = 30,
   staffId = null,
+  staffCandidates = null,
+  pauseStartMinutes = null,
+  pauseMinutes = null,
+  now = new Date(),
 }) {
   const window = getBusinessWindowForDate(businessHours, date)
   if (!window) return []
 
   const busy = getBusyIntervals(appointments, blockedSlots, servicesMap)
   const slots = []
-  const now = new Date()
 
   for (let min = window.openMinutes; min + durationMinutes <= window.closeMinutes; min += slotStepMinutes) {
-    const { start, end } = buildInterval(date, min, durationMinutes)
+    const { start } = buildInterval(date, min, durationMinutes)
     if (start < now) continue
 
     const overlapsBreak = window.breakStartMinutes != null
@@ -193,7 +245,7 @@ export function generateAvailableSlots({
       && min + durationMinutes > window.breakStartMinutes
     if (overlapsBreak) continue
 
-    const conflict = busy.some(b => intervalBlocksSlot(b, staffId) && overlaps(start, end, b.start, b.end))
+    const conflict = slotConflict(occupiedRanges(start, durationMinutes, pauseStartMinutes, pauseMinutes), busy, staffId, staffCandidates, start)
     slots.push({
       start,
       label: minutesToTimeStr(min),
@@ -225,9 +277,11 @@ export async function fetchPublicAgenda(supabase, userId, date) {
       appointments: [],
       blockedSlots: [],
       services: [],
+      staff: [],
     }
   }
 
+  // O servidor já manda cada pedaço ocupado (a pausa vem como buraco).
   const appointments = (data.busy || []).map((b, i) => {
     const start = new Date(b.start)
     const end = new Date(b.end)
@@ -238,7 +292,8 @@ export async function fetchPublicAgenda(supabase, userId, date) {
       id: `busy-${i}`,
       start_time: b.start,
       status: 'AGENDADO',
-      services: { duration_minutes: durationMinutes },
+      staff_id: b.staff_id || null,
+      duration_minutes: durationMinutes,
     }
   })
 
@@ -246,6 +301,7 @@ export async function fetchPublicAgenda(supabase, userId, date) {
     id: `blk-${i}`,
     start_time: b.start,
     end_time: b.end,
+    staff_id: b.staff_id || null,
   }))
 
   return {
@@ -256,6 +312,7 @@ export async function fetchPublicAgenda(supabase, userId, date) {
     appointments,
     blockedSlots,
     services: data.services || [],
+    staff: data.staff || [],
   }
 }
 

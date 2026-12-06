@@ -13,6 +13,7 @@ import { Link } from 'react-router-dom'
 import WhatsAppStatus from '../components/WhatsAppStatus'
 import toast from 'react-hot-toast'
 import { startTour } from '../utils/tour'
+import { OPCOES_SEGMENTO, segmento } from '../config/segmentos'
 
 export default function Configuracoes() {
   const { profile, refreshProfile } = useSessionProfile()
@@ -47,6 +48,10 @@ export default function Configuracoes() {
   const [bloqueioInicio, setBloqueioInicio] = useState('')
   const [bloqueioFim, setBloqueioFim] = useState('')
   const [bloqueioMotivo, setBloqueioMotivo] = useState('')
+  const [bloqueioStaff, setBloqueioStaff] = useState('')
+  const [equipe, setEquipe] = useState([])
+  // null = banco sem a 046 (campo some da tela e não vai no salvar).
+  const [tipoNegocio, setTipoNegocio] = useState(null)
   
   const diasSemana = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 
@@ -100,6 +105,7 @@ export default function Configuracoes() {
         setDepositMode(perfil.deposit_mode || 'off')
         setDepositValue(perfil.deposit_value != null ? String(perfil.deposit_value) : '')
         setPixKey(perfil.pix_key || '')
+        setTipoNegocio(Object.prototype.hasOwnProperty.call(perfil, 'business_type') ? (perfil.business_type || 'manicure') : null)
     } else if (ws === user.id) {
         await supabase.from('profiles').insert({ id: user.id, booking_active: true })
         setAgendamentoAtivo(true)
@@ -130,6 +136,8 @@ export default function Configuracoes() {
       .order('start_time')
 
     setBloqueios(slots || [])
+    const { data: time } = await supabase.from('staff_members').select('id, name').eq('active', true).order('name')
+    setEquipe(time || [])
     setLoading(false)
   }
 
@@ -201,6 +209,7 @@ export default function Configuracoes() {
         deposit_mode: depositMode,
         deposit_value: Number(String(depositValue).replace(',', '.')) || 0,
         pix_key: pixKey.trim() || null,
+        ...(tipoNegocio ? { business_type: tipoNegocio } : {}),
     })
       : { error: null }
     const dadosHorarios = horarios.map(({ day_of_week, open_time, close_time, break_start, break_end, is_closed }) => ({
@@ -274,16 +283,18 @@ export default function Configuracoes() {
       start_time: start.toISOString(),
       end_time: end.toISOString(),
       reason: bloqueioMotivo || null,
+      ...(bloqueioStaff ? { staff_id: bloqueioStaff } : {}),
     })
 
     if (error) {
-      toast.error('Erro ao bloquear. Execute a migration SQL se ainda não fez.')
+      toast.error(/staff_id/i.test(error.message || '') ? 'Rode a migration 047 no Supabase para bloquear só uma profissional.' : 'Erro ao bloquear. Execute a migration SQL se ainda não fez.')
     } else {
       toast.success('Horário bloqueado!')
       setBloqueioData('')
       setBloqueioInicio('')
       setBloqueioFim('')
       setBloqueioMotivo('')
+      setBloqueioStaff('')
       carregarDados()
     }
   }
@@ -347,15 +358,23 @@ export default function Configuracoes() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
                 <div>
                     <label style={{fontSize:'12px', fontWeight:'bold'}}>Nome do Negócio</label>
-                    <input placeholder="Ex: Carla Manicure" value={nomeNegocio} onChange={e => setNomeNegocio(e.target.value)} style={inputStyle} />
+                    <input placeholder={segmento(tipoNegocio).exemploNome} value={nomeNegocio} onChange={e => setNomeNegocio(e.target.value)} style={inputStyle} />
                 </div>
+                {tipoNegocio && (
+                <div>
+                    <label style={{fontSize:'12px', fontWeight:'bold'}}>Tipo de negócio</label>
+                    <select value={tipoNegocio} onChange={e => setTipoNegocio(e.target.value)} style={inputStyle}>
+                        {OPCOES_SEGMENTO.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                </div>
+                )}
                 <div>
                     <label style={{fontSize:'12px', fontWeight:'bold'}}>Seu WhatsApp</label>
                     <input placeholder="(00) 00000-0000" value={meuWhatsapp} onChange={handlePhoneChange} style={inputStyle} />
                 </div>
                 <div>
                     <label style={{fontSize:'12px', fontWeight:'bold'}}>Sobre o negócio (bio)</label>
-                    <textarea placeholder="Ex: Especialista em alongamento..." value={bio} onChange={e => setBio(e.target.value)} rows={3} style={{...inputStyle, resize:'vertical'}} />
+                    <textarea placeholder={segmento(tipoNegocio).exemploBio} value={bio} onChange={e => setBio(e.target.value)} rows={3} style={{...inputStyle, resize:'vertical'}} />
                 </div>
                 <div>
                     <label style={{fontSize:'12px', fontWeight:'bold'}}>Endereço</label>
@@ -533,6 +552,12 @@ export default function Configuracoes() {
                     <input type="time" value={bloqueioFim} onChange={e => setBloqueioFim(toTimeInput(e.target.value, ''))} style={inputStyle} />
                 </div>
                 <input placeholder="Motivo (opcional)" value={bloqueioMotivo} onChange={e => setBloqueioMotivo(e.target.value)} style={inputStyle} />
+                {equipe.length > 0 && (
+                    <select value={bloqueioStaff} onChange={e => setBloqueioStaff(e.target.value)} style={inputStyle}>
+                        <option value="">Fechar o salão todo</option>
+                        {equipe.map(p => <option key={p.id} value={p.id}>Só {p.name}</option>)}
+                    </select>
+                )}
                 <button type="button" onClick={adicionarBloqueio} style={{ padding: '12px', background: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>+ Adicionar bloqueio</button>
             </div>
             {bloqueios.length > 0 && (
@@ -541,6 +566,7 @@ export default function Configuracoes() {
                         <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', background: '#fef2f2', borderRadius: '8px', fontSize: '13px' }}>
                             <span>
                                 {new Date(b.start_time).toLocaleDateString('pt-BR')} · {new Date(b.start_time).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} - {new Date(b.end_time).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                                {b.staff_id && ` · só ${equipe.find(p => p.id === b.staff_id)?.name || 'uma profissional'}`}
                                 {b.reason && ` · ${b.reason}`}
                             </span>
                             <button onClick={() => removerBloqueio(b.id)} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer' }}><Trash2 size={16}/></button>

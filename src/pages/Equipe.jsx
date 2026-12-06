@@ -6,6 +6,13 @@ import toast from 'react-hot-toast'
 import { useSessionProfile } from '../context/SessionProfile'
 import { workspaceId } from '../utils/workspace'
 
+const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+const TODOS_OS_DIAS = [0, 1, 2, 3, 4, 5, 6]
+
+function precisa047(error) {
+  return /work_days|accepts_online/i.test(error?.message || '')
+}
+
 export default function Equipe() {
   const { profile } = useSessionProfile()
   const [userId, setUserId] = useState(null)
@@ -77,17 +84,41 @@ export default function Equipe() {
     toast.success('Link de acesso copiado (vale 14 dias)')
   }
 
-  async function salvarComissao(id, valor) {
+  async function salvarComissao(membro, valor) {
     const pct = parseFloat(String(valor).replace(',', '.')) || 0
-    await supabase.from('staff_members').update({ commission_percent: pct }).eq('id', id)
+    if (pct < 0 || pct > 100) return toast.error('Comissão entre 0 e 100%')
+    if (pct === (Number(membro.commission_percent) || 0)) return
+    const { error } = await supabase.from('staff_members').update({ commission_percent: pct }).eq('id', membro.id)
+    if (error) return toast.error(error.message)
     toast.success('Comissão salva')
     init()
   }
 
-  async function removerStaff(id) {
-    if (!window.confirm('Excluir profissional?')) return
-    await supabase.from('staff_members').delete().eq('id', id)
+  async function atualizarStaff(id, patch, okMsg) {
+    const { error } = await supabase.from('staff_members').update(patch).eq('id', id)
+    if (error) return toast.error(precisa047(error) ? 'Rode a migration 047 no Supabase (dias e site por profissional).' : error.message)
+    if (okMsg) toast.success(okMsg)
     init()
+  }
+
+  function alternarDia(membro, dia) {
+    const atuais = Array.isArray(membro.work_days) ? membro.work_days.map(Number) : TODOS_OS_DIAS
+    const novos = atuais.includes(dia) ? atuais.filter(d => d !== dia) : [...atuais, dia].sort()
+    if (novos.length === 0) return toast.error('Deixe pelo menos um dia. Para parar de atender, desative a profissional.')
+    atualizarStaff(membro.id, { work_days: novos })
+  }
+
+  async function removerStaff(membro) {
+    if (!window.confirm(`Excluir ${membro.name}?`)) return
+    const { error } = await supabase.from('staff_members').delete().eq('id', membro.id)
+    if (!error) {
+      toast.success('Profissional excluída')
+      return init()
+    }
+    // Tem atendimento ou comissão no histórico: não dá para apagar sem perder isso.
+    if (window.confirm(`${membro.name} tem atendimentos no histórico e não pode ser excluída. Desativar? Ela some da agenda e do site, e o histórico fica.`)) {
+      atualizarStaff(membro.id, { active: false }, 'Profissional desativada')
+    }
   }
 
   async function setDefault(id) {
@@ -127,6 +158,10 @@ export default function Equipe() {
 
         <div style={card}>
           <h3 style={{ marginTop: 0, color: '#7c3aed', display: 'flex', alignItems: 'center', gap: '8px' }}><Users size={20} /> Profissionais</h3>
+          <p style={{ marginTop: 0, fontSize: '13px', color: '#64748b' }}>
+            Com profissionais cadastradas, a cliente escolhe com quem marcar no site (ou “qualquer uma”) e cada uma tem a própria agenda.
+            Se você também atende, cadastre-se aqui: horário sem profissional ocupa a agenda de todas.
+          </p>
           <form onSubmit={addStaff} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '16px' }}>
             <input placeholder="Nome da profissional" value={staffNome} onChange={e => setStaffNome(e.target.value)} style={inp} />
             <input placeholder="WhatsApp (opcional)" value={staffPhone} onChange={e => setStaffPhone(e.target.value)} style={inp} />
@@ -139,21 +174,42 @@ export default function Equipe() {
             )}
             <button type="submit" style={{ ...btn, background: '#7c3aed' }}><Plus size={16} /> Adicionar profissional</button>
           </form>
-          {staff.length === 0 ? <p style={{ color: '#94a3b8' }}>Nenhuma profissional cadastrada.</p> : staff.map(s => (
-            <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '10px', background: '#f8fafc', borderRadius: '8px', marginBottom: '6px', gap: '8px' }}>
+          {staff.length === 0 ? <p style={{ color: '#94a3b8' }}>Nenhuma profissional cadastrada.</p> : staff.map(s => {
+            const dias = Array.isArray(s.work_days) ? s.work_days.map(Number) : TODOS_OS_DIAS
+            const ativa = s.active !== false
+            return (
+            <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '10px', background: '#f8fafc', borderRadius: '8px', marginBottom: '6px', gap: '8px', opacity: ativa ? 1 : 0.6 }}>
               <div style={{ flex: 1 }}>
-                <strong>{s.name}</strong>
+                <strong>{s.name}</strong>{!ativa && <span style={{ fontSize: '11px', color: '#dc2626' }}> (inativa)</span>}
                 {s.locations?.name && <span style={{ display: 'block', fontSize: '12px', color: '#64748b' }}>{s.locations.name}</span>}
                 {s.auth_user_id && <span style={{ display: 'block', fontSize: '11px', color: '#16a34a', fontWeight: 'bold' }}>Tem login</span>}
                 <label style={{ fontSize: '11px', color: '#64748b' }}>Comissão %</label>
-                <input defaultValue={s.commission_percent || 0} onBlur={e => salvarComissao(s.id, e.target.value)} style={{ ...inp, padding: '6px', marginTop: '4px' }} />
+                <input defaultValue={s.commission_percent || 0} onBlur={e => salvarComissao(s, e.target.value)} style={{ ...inp, padding: '6px', marginTop: '4px' }} inputMode="decimal" />
+                <label style={{ display: 'block', fontSize: '11px', color: '#64748b', marginTop: '8px' }}>Dias que atende</label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
+                  {DIAS.map((nome, dia) => (
+                    <button
+                      key={dia}
+                      type="button"
+                      onClick={() => alternarDia(s, dia)}
+                      aria-pressed={dias.includes(dia)}
+                      style={{ ...btnMini, background: dias.includes(dia) ? '#7c3aed' : 'white', color: dias.includes(dia) ? 'white' : '#334155' }}
+                    >{nome}</button>
+                  ))}
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#334155', marginTop: '8px' }}>
+                  <input type="checkbox" checked={s.accepts_online !== false} onChange={e => atualizarStaff(s.id, { accepts_online: e.target.checked })} />
+                  Aparece para escolher no site
+                </label>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 <button type="button" onClick={() => convidarStaff(s.id)} style={btnMini}>Login</button>
-                <button onClick={() => removerStaff(s.id)} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer' }}><Trash2 size={16} /></button>
+                <button type="button" onClick={() => atualizarStaff(s.id, { active: !ativa }, ativa ? 'Profissional desativada' : 'Profissional ativada')} style={btnMini}>{ativa ? 'Desativar' : 'Ativar'}</button>
+                <button onClick={() => removerStaff(s)} aria-label={`Excluir ${s.name}`} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer' }}><Trash2 size={16} /></button>
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     </div>

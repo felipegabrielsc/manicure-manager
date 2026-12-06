@@ -269,7 +269,7 @@ export default function Admin() {
         <h3 style={{color:'#475569', marginBottom:'15px', display:'flex', alignItems:'center', gap:'10px'}}><UserX size={20}/> Gestão de Acesso</h3>
         
         <div style={{display:'flex', flexDirection:'column', gap:'10px'}}>
-            {manicures.length === 0 ? <p style={{color:'#999'}}>Nenhuma manicure cadastrada ainda.</p> : manicures.map(m => (
+            {manicures.length === 0 ? <p style={{color:'#999'}}>Nenhuma conta cadastrada ainda.</p> : manicures.map(m => (
                 <div key={m.id} style={{
                     background: m.is_blocked ? '#fef2f2' : 'white', 
                     padding:'15px', borderRadius:'12px', 

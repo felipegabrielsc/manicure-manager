@@ -52,3 +52,7 @@ Toast com `result.error`. Coluna de sinal ou pacote ausente pede o SQL 039 ou 02
 ## K. Impacto
 
 Mudar status ou `payment_method` altera caixa, comissão, fidelidade e fila. Mudar o quadradinho sem passar por `concluirAtendimento` deixa a cobrança órfã. Não selecionar `transactions.staff_id` daqui. A agenda não lê essa coluna.
+
+## Multissegmento e auditoria (045–049)
+
+Horário com vários serviços mostra os nomes juntos ("Corte + Escova"). Reabrir um concluído pede confirmação e desconta a fidelidade. Retorno pode ser marcado em 15, 21, 30, 45 ou 60 dias. O cartão enviado à cliente usa o link `/resumo/<token>` (045); sem o token, o botão não manda link.

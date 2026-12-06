@@ -22,15 +22,15 @@ Datas de caixa e competência usam o dia civil em `America/Sao_Paulo` (`civilDat
 ### Conflito de horário
 
 1. Nome: horário ocupado.
-2. Objetivo: impedir dois atendimentos no mesmo intervalo.
+2. Objetivo: impedir que a mesma profissional tenha dois atendimentos no mesmo intervalo.
 3. Condições: status `AGENDADO`, `PENDENTE` ou `CONCLUIDO`. Falta e cancelamento não ocupam.
-4. Dados: início, duração do serviço (padrão 60), expediente, intervalo de almoço, `blocked_slots`, `staff_id`.
-5. Arquivos: `src/utils/scheduling.js` (`staffSlotsConflict`, `overlaps`), SQL `validar_horario_agendamento` (última versão na cadeia `001` → `016` → `017` → `021` → `022`).
-6. Comportamento no JS: se os dois horários têm profissional e são profissionais diferentes, não há conflito. Se um dos dois não tem profissional, há conflito. Também recusa dia fechado, fora do expediente e intervalo de almoço.
-7. Exceção: a RPC antiga da `001` não recebia `staff_id` e tratava o salão inteiro como uma cadeira. O front ignora a RPC se ela estiver ausente, e obedece se ela devolver `valid: false`.
+4. Dados: início, `appointments.duration_minutes` (045; antes vinha só do serviço, padrão 60), pausa (`pause_start_minutes`, `pause_minutes`, 047), expediente, almoço, `blocked_slots` com `staff_id` opcional (047), `staff_id` do horário.
+5. Arquivos: `src/utils/scheduling.js` (`occupiedRanges`, `appointmentDuration`, `staffWorksOn`, `staffSlotsConflict`), SQL `_conflito_agenda`, `_faixa_ocupada`, `_fora_do_expediente` e `validar_horario_agendamento` na `048`.
+6. Comportamento (JS e SQL iguais): dois horários com profissionais diferentes não conflitam. Se um dos dois não tem profissional, conflita com todos. Bloqueio sem profissional fecha o salão; bloqueio com profissional fecha só a agenda dela. Com pausa, o meio do atendimento fica livre (ex.: coloração agindo) e outro horário cabe ali. "Qualquer profissional" aceita o horário se pelo menos uma profissional ativa, que aceita online e trabalha no dia (`work_days`), estiver livre.
+7. Exceção: sem a `045`, a duração volta a ser a do serviço atual; alterar o serviço mudava a lotação de horários antigos. A `045` grava a duração no próprio horário.
 8. Dependências: equipe e configurações.
-9. Testes: `scheduling.test.js`.
-10. Risco: JS e SQL divergentes geram horário que a agenda pública recusa, ou o contrário.
+9. Testes: `scheduling.test.js`, `schedulingStaff.test.js`.
+10. Risco: JS e SQL divergentes geram horário que a agenda pública recusa, ou o contrário. Mudar um exige mudar o outro.
 
 ### Remarcar, faltar, cancelar, excluir
 
@@ -49,14 +49,14 @@ Datas de caixa e competência usam o dia civil em `America/Sao_Paulo` (`civilDat
 
 1. Nome: pedir horário no link.
 2. Objetivo: a cliente criar um `PENDENTE` ou, se `auto_confirm_public`, um confirmado.
-3. Condições: `profiles.booking_active` diferente de falso. Nome, WhatsApp, serviço e hora. `limite_pedido_publico` aceita o telefone.
-4. Dados: RPC `marcar_horario_site` na `036`. Lock de transação `pg_advisory_xact_lock(hashtext(salão))`.
-5. Arquivos: `src/pages/AgendamentoPublico.jsx`, migration `036`.
-6. Comportamento: agenda fechada devolve `Agenda fechada`. Horário conflitante não grava. Sucesso devolve pedido pendente ou confirmado. A Agenda mostra `PENDENTE` como solicitação, com Aceitar e Recusar.
-7. Exceção: versões antigas (`023_marcar_horario_sem_validar.sql`) existiram. A definição que vale é a última aplicada. Se a `036` não rodou, o comportamento antigo permanece.
-8. Dependências: serviços, expediente, cupom, sinal PIX da `039`.
+3. Condições: `profiles.booking_active` diferente de falso. Nome, WhatsApp, até 5 serviços (total até 720 min) e hora futura. `limite_pedido_publico` aceita o telefone.
+4. Dados: RPC `marcar_horario_site` na `048` (`p_staff` e `p_servicos` opcionais). Lock `pg_advisory_xact_lock(hashtext(salão))`. Itens em `appointment_services`.
+5. Arquivos: `src/pages/AgendamentoPublico.jsx`, migrations `036` e `048`.
+6. Comportamento: a cliente escolhe a profissional ou "Qualquer profissional". No segundo caso o servidor escolhe a livre com menos horários no dia. Vários serviços viram um horário só: duração somada, preço somado em `agreed_price`, `service_id` = primeiro serviço, nomes em `appointment_services`. Serviço com `price_max` aparece como "a partir de". Erro interno devolve mensagem genérica e vai para o log do Postgres.
+7. Exceção: sem a `048`, o front tenta a assinatura antiga (um serviço, sem profissional).
+8. Dependências: serviços, equipe, expediente, cupom, sinal PIX da `039`.
 9. Testes: não há teste de integração da RPC.
-10. Risco: aplicar só o front ou só o SQL quebra o link. O README da fase D já avisava isso para a `004`.
+10. Risco: aplicar só o front ou só o SQL quebra o link.
 
 ### Sinal PIX
 
@@ -90,14 +90,14 @@ Datas de caixa e competência usam o dia civil em `America/Sao_Paulo` (`civilDat
 
 1. Nome: preço e duração padrão.
 2. Objetivo: alimentar horários novos e a página pública.
-3. Condições: nome, preço e uma das durações 30, 45, 60, 90 ou 120. Retorno vazio ou 15, 21, 30.
-4. Dados: `services`.
-5. Arquivos: `src/pages/Servicos.jsx`.
-6. Comportamento: o horário copia o preço para `agreed_price` na criação. Alterar o serviço não regrava horários.
-7. Exceção: duração ausente vira 60 (`getServiceDuration`).
-8. Dependências: slots e retorno automático.
-9. Testes: indiretos em `scheduling.test.js`. Não há teste da página.
-10. Risco: duração errada muda a lotação de todo o dia.
+3. Condições: nome, preço e duração de 15 a 360 min. Retorno vazio ou de 7 a 90 dias (o banco aceita 7–180).
+4. Dados: `services` com `active`, `price_max`, `pause_after_minutes`, `pause_minutes`, `commission_percent` (047).
+5. Arquivos: `src/pages/Servicos.jsx`, `src/utils/serviceBundle.js`.
+6. Comportamento: o horário copia preço e duração na criação. Alterar o serviço não regrava horários. Serviço oculto (`active = false`) some do site e do painel, mas o histórico continua. Serviço já usado não pode ser apagado: a tela sugere ocultar.
+7. Exceção: duração ausente vira 60.
+8. Dependências: slots, retorno automático, comissão.
+9. Testes: `serviceBundle.test.js`, `scheduling.test.js`.
+10. Risco: pausa mal configurada deixa encaixar outro horário no meio de um atendimento.
 
 ## Financeiro
 
@@ -119,7 +119,7 @@ Datas de caixa e competência usam o dia civil em `America/Sao_Paulo` (`civilDat
 1. Nome: comissão na conclusão.
 2. Objetivo: congelar percentual e valor no dia do atendimento.
 3. Condições: constante `REGRA_COMISSAO = 'CONCLUSAO'`. Há profissional e percentual.
-4. Dados: `snapshotComissao`. `amountDue = roundMoney(base * (percent / 100))`.
+4. Dados: `snapshotComissao`. `amountDue = roundMoney(base * (percent / 100))`. Na `049`, `_comissao_atendimento` soma por item: cada serviço usa o próprio `commission_percent` ou, sem ele, o percentual da profissional; o desconto é dividido proporcionalmente entre os itens. `percent_applied` guarda o percentual efetivo.
 5. Arquivos: `src/domain/financeiro.js`, trigger `protect_commission_snapshot` e `_aplicar_conclusao` na `040`.
 6. Comportamento: comissão histórica não é recalculada se o percentual da profissional mudar (`comissaoDevida`). Mensalidade e pacote não geram essa comissão no fluxo da conclusão. O comentário do domínio e o de `_aplicar_conclusao` são a fonte. A tela da Agenda não mostra comissão.
 7. Exceção: profissional sem comissão gravada e sem percentual atual não deve inventar valor. `comissaoDevida` sem histórico usa o percentual atual só como estimativa de algo ainda não gravado.
@@ -186,13 +186,13 @@ Caixa do dia na Agenda (`src/utils/salonReports.js`, métodos em `METODOS_CAIXA`
 
 ### Fidelidade
 
-Na conclusão, `incrementLoyaltyVisit` soma 1 em `loyalty_visits` só se `loyalty_settings.active === true` e o plano inclui `Fidelidade`. Sem linha de configuração, ou com a chave desligada, a visita não conta. O padrão da tela e da coluna é desligado. Prêmio é descritivo. Não há baixa automática de estoque nem de preço.
+Na conclusão, `incrementLoyaltyVisit` soma 1 em `loyalty_visits`; reabrir um concluído (fora pacote) desconta 1 com `decrementLoyaltyVisit`, sem ficar negativo só se `loyalty_settings.active === true` e o plano inclui `Fidelidade`. Sem linha de configuração, ou com a chave desligada, a visita não conta. O padrão da tela e da coluna é desligado. Prêmio é descritivo. Não há baixa automática de estoque nem de preço.
 
 Cupom: `validar_cupom` no banco. O front mostra desconto e grava `coupon_id` e `discount_applied`.
 
 ### Estoque
 
-Quantidade muda em +1 ou −1 na tela, ou na venda do financeiro. Abaixo ou igual a `min_quantity`, a linha mostra estoque baixo. Não gera despesa sozinha.
+Quantidade muda em +1 ou −1 na tela, ou na venda do financeiro. Erro ao gravar mostra aviso e não altera a tela. Abaixo ou igual a `min_quantity`, a linha mostra estoque baixo. Não gera despesa sozinha.
 
 ### Assinatura do software
 
@@ -207,10 +207,18 @@ Quantidade muda em +1 ou −1 na tela, ou na venda do financeiro. Abaixo ou igua
 9. Testes: `mpBilling.test.js` e `entitlements.test.js`. Sem teste HTTP do webhook.
 10. Risco: deploy da função sem a `029` de idempotência.
 
+### Segmento do negócio
+
+`profiles.business_type` (046): manicure, cabeleireiro, barbearia, estetica ou outro. Define sugestões de serviços no onboarding e exemplos de texto (`src/config/segmentos.js`). Não muda regra de agenda. As mensagens automáticas são neutras ("retorno de <serviço>").
+
+### Ficha técnica
+
+`client_technical_notes` (047): anotações por cliente (fórmula, tipo, alergia, teste, observação), até 2000 caracteres. Alergia aparece em destaque na ficha. Isolada por workspace.
+
 ## Notificações
 
 1. Nome: lembrete e confirmação.
-2. Objetivo: avisar antes do horário, sem mandar lembrete de horário que já passou.
+2. Objetivo: avisar antes do horário, sem mandar lembrete de horário que já passou. O lembrete de retorno aceita 7 a 180 dias e cita o serviço.
 3. Condições: `reminders_enabled` e `reminder_hours_before` 12, 24 ou 48. A `035` pula lembrete vencido.
 4. Dados: tabela `notifications`. Claim na `038` para dois workers não pegarem a mesma linha.
 5. Arquivos: `notificationPlan.js`, `dispatchPolicy.js`, `notification-dispatch/index.ts`.

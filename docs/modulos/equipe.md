@@ -43,3 +43,7 @@ Menu ausente: plano sem a feature, ou conta de profissional. Convite inválido n
 ## K. Impacto
 
 Apagar profissional com horário futuro deixa `staff_id` nulo se a FK for `ON DELETE SET NULL` (a `002` cria a FK; confirmar o `ON DELETE` no arquivo antes de documentar cascade). Mudar `commission_percent` não regrava `commission_entries`.
+
+## Multissegmento e auditoria (045–049)
+
+Cada profissional tem dias de trabalho (`work_days`) e pode aceitar ou não horários pelo site (`accepts_online`). Profissional com histórico é desativada em vez de apagada. A dona deve se cadastrar como profissional para ter agenda própria.

@@ -36,7 +36,7 @@ export const SEGMENTOS = [
     id: 'sem_retorno',
     label: 'Sem retorno',
     tipo: 'campaign',
-    texto: (nome) => `Oi ${nome}! Já chegou a hora do retorno das unhas. Quer marcar?`,
+    texto: (nome) => `Oi ${nome}! Já chegou a hora do seu retorno. Quer marcar?`,
   },
   {
     id: 'aniversariantes',

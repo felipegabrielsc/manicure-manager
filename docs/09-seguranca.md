@@ -64,6 +64,12 @@ Formulários usam `required` e checagens pontuais (senha, WhatsApp com 10 dígit
 
 10. **Dois arquivos `029`.** Se um não rodou, a idempotência do Mercado Pago ou a policy de portfólio pode faltar. Checklist de operação, não recriado na `043`.
 
+11. **Link do cartão do horário.** Corrigido na `045`: `/resumo/:token` usa um UUID aleatório. O id numérico antigo permitia ler nome, serviço e preço de horários de outros salões. Links antigos com número deixam de abrir.
+
+12. **Funções internas expostas.** Corrigido na `044`/`048`: helpers não têm grant para `anon` nem `authenticated`.
+
+13. **Ficha técnica.** Pode conter dado de saúde (alergia). Fica no workspace, com RLS; não aparece na página pública nem nas mensagens.
+
 ## Recomendações futuras
 
 - Manter secrets fora de `VITE_` e fora do git. `supabase/.temp/` não deve ser commitado.

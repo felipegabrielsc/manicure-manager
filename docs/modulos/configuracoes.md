@@ -43,3 +43,7 @@ Nenhum da página. `notifications` do browser não tem teste de integração.
 ## K. Impacto
 
 Gravar expediente vazio fecha a agenda pública e os slots. `booking_active = false` não apaga horários já aceitos.
+
+## Multissegmento e auditoria (045–049)
+
+Tipo de negócio (`business_type`, 046) muda sugestões e exemplos. Bloqueio pode fechar o salão todo ou só a agenda de uma profissional.

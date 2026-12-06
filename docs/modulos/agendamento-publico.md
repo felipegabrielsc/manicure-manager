@@ -47,3 +47,7 @@ Agenda fechada, nenhum horário livre, limite de pedido. Textos da página estã
 ## K. Impacto
 
 Alterar a assinatura de `marcar_horario_site` quebra o front na hora. Manter os parâmetros `p_salon`, `p_servico`, `p_quando`, `p_nome`, `p_whatsapp`, `p_cupom` ou versionar a chamada dos dois lados.
+
+## Multissegmento e auditoria (045–049)
+
+A cliente pode escolher até 5 serviços e a profissional, ou "Qualquer profissional". Serviço com preço variável aparece como "a partir de". Pausa do serviço (ex.: tempo de ação da tinta) libera o meio do horário para outro atendimento. Precisa das migrations 045–048.
