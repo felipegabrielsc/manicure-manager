@@ -102,7 +102,7 @@ export default function Cadastro() {
     }
 
     setLoading(false)
-    toast.error('O sistema pediu confirmação de e-mail. Verifique o painel do Supabase.')
+    toast('Enviamos um link de confirmação para o seu e-mail. Abra o link e depois entre.', { icon: '📧', duration: 8000 })
   }
 
   if (checking) {

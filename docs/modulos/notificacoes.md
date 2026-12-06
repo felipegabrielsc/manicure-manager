@@ -61,3 +61,7 @@ Cron: header `x-cron-secret` ou bearer igual a `CRON_SECRET` ou service role. We
 ## K. Impacto
 
 Mudar o formato do payload quebra o worker e a tela. Mudar `claim_due_notifications` sem deploy da função faz o cron cair no select antigo, que o próprio `notification-dispatch` ainda tem como fallback. Dois workers sem a `038` podem enviar duplicado.
+
+## Multissegmento e auditoria (045–049)
+
+Lembrete de retorno aceita de 7 a 180 dias e cita o serviço ("Já está na hora do retorno de Coloração"). Textos não falam mais em unhas. O assistente do WhatsApp considera profissionais, dias de trabalho e pausa.

@@ -139,9 +139,22 @@ function shiftedBlocked(catalog) {
   }))
 }
 
+// Profissionais que aceitam horário online: basta uma livre (como "qualquer profissional" no site).
+function staffFor(catalog, excludeAppointmentId) {
+  if (excludeAppointmentId) {
+    const own = (catalog.appointments || []).find((app) => app.id === excludeAppointmentId)
+    return { staffId: own?.staff_id || null, staffCandidates: null }
+  }
+  const team = (catalog.staff || []).filter((member) => member.active !== false && member.accepts_online !== false)
+  return { staffId: null, staffCandidates: team.length > 0 ? team : null }
+}
+
 function assess(instant, catalog, { service, excludeAppointmentId, now }) {
   const duration = service?.duration_minutes || 60
   return validateBookingSlot({
+    ...staffFor(catalog, excludeAppointmentId),
+    pauseStartMinutes: service?.pause_after_minutes ?? null,
+    pauseMinutes: service?.pause_minutes ?? null,
     startTime: wallClock(instant),
     durationMinutes: duration,
     businessHours: catalog.businessHours || [],
@@ -198,7 +211,7 @@ function slotFromChoice(text, state) {
 
 function wantsPerson(text) {
   const folded = fold(text)
-  return ['pessoa', 'atendente', 'humano', 'falar com voce', 'falar com a manicure'].some((hint) => folded.includes(hint))
+  return ['pessoa', 'atendente', 'humano', 'falar com voce', 'falar com a manicure', 'falar com a profissional', 'falar com o barbeiro', 'falar com a cabeleireira'].some((hint) => folded.includes(hint))
 }
 
 function classify(text, state) {
@@ -323,7 +336,7 @@ export function runAssistantTurn({ text, state = {}, catalog = {}, now = new Dat
   const decision = classify(text, current)
   if (decision.confidence < 0.55 || decision.intent === 'handoff') {
     return reply(
-      'Vou pedir para a manicure te responder por aqui.',
+      'Vou pedir para a profissional te responder por aqui.',
       { ...current, handoff: true },
       null,
       true,
@@ -370,7 +383,7 @@ export function runAssistantTurn({ text, state = {}, catalog = {}, now = new Dat
     if (!items.length) return reply('Não achei horário futuro para cancelar.', current)
     if (items.length > 1) {
       const lines = items.slice(0, 3).map((item) => formatWhen(item.start_time)).join('; ')
-      return reply(`Você tem mais de um horário (${lines}). Me diz qual, ou pede para a manicure.`, { ...current, handoff: true }, null, true)
+      return reply(`Você tem mais de um horário (${lines}). Me diz qual, ou pede para a profissional.`, { ...current, handoff: true }, null, true)
     }
     return reply(
       `Confirma cancelar ${formatWhen(items[0].start_time)}? Responda sim.`,
@@ -416,7 +429,7 @@ export function runAssistantTurn({ text, state = {}, catalog = {}, now = new Dat
     const reschedule = decision.intent === 'reschedule_appointment'
     if (reschedule && items.length !== 1) {
       if (!items.length) return reply('Não achei horário futuro para remarcar.', current)
-      return reply('Você tem mais de um horário. Vou pedir para a manicure remarcar.', { ...current, handoff: true }, null, true)
+      return reply('Você tem mais de um horário. Vou pedir para a profissional remarcar.', { ...current, handoff: true }, null, true)
     }
     const servicePick = resolveService(text, current, catalog)
     if (Array.isArray(servicePick)) {
@@ -461,5 +474,5 @@ export function runAssistantTurn({ text, state = {}, catalog = {}, now = new Dat
     })
   }
 
-  return reply('Vou pedir para a manicure te responder por aqui.', current, null, true)
+  return reply('Vou pedir para a profissional te responder por aqui.', current, null, true)
 }

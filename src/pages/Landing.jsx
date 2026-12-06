@@ -117,7 +117,7 @@ export default function Landing() {
 
         <div style={{ position: 'relative', zIndex: 1, maxWidth: '800px', margin: '0 auto' }}>
           <span style={{ display: 'inline-block', padding: '5px 15px', background: '#eff6ff', color: '#2563eb', borderRadius: '20px', fontSize: '12px', fontWeight: 'bold', marginBottom: '20px', border: '1px solid #bfdbfe' }}>
-            ✨ O sistema nº 1 para Manicures Independentes
+            ✨ O sistema para manicures, cabeleireiras e barbearias
           </span>
           
           <h1 className="hero-title" style={{ fontWeight: '800', margin: '0 auto 25px auto', letterSpacing: '-1px', color: '#111827' }}>
@@ -226,7 +226,7 @@ export default function Landing() {
       {/* --- CTA FINAL --- */}
       <div className="section-padding" style={{ padding: '80px 20px', textAlign: 'center', background: '#111827', color: 'white' }}>
         <h2 style={{ fontSize: '28px', marginBottom: '15px', fontWeight: '800' }}>Pronta para lucrar mais?</h2>
-        <p style={{ fontSize: '16px', color: '#9ca3af', marginBottom: '30px' }}>Junte-se a centenas de manicures que modernizaram seus negócios.</p>
+        <p style={{ fontSize: '16px', color: '#9ca3af', marginBottom: '30px' }}>Junte-se a profissionais de beleza que modernizaram seus negócios.</p>
         <Link onClick={EntrarContato} className="btn-gradient" style={{ 
           display: 'inline-block',
           color: 'white', padding: '15px 40px', borderRadius: '50px', 

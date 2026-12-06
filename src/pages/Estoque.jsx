@@ -51,13 +51,15 @@ export default function Estoque() {
     const item = items.find(i => i.id === id)
     if (!item) return
     const novaQtd = Math.max(0, Number(item.quantity) + delta)
-    await supabase.from('inventory_items').update({ quantity: novaQtd }).eq('id', id)
+    const { error } = await supabase.from('inventory_items').update({ quantity: novaQtd }).eq('id', id)
+    if (error) return toast.error('Não consegui ajustar a quantidade.')
     setItems(prev => prev.map(i => i.id === id ? { ...i, quantity: novaQtd } : i))
   }
 
   async function excluir(id) {
     if (!window.confirm('Excluir item?')) return
-    await supabase.from('inventory_items').delete().eq('id', id)
+    const { error } = await supabase.from('inventory_items').delete().eq('id', id)
+    if (error) return toast.error('Não consegui remover o item.')
     toast.success('Removido')
     carregar()
   }

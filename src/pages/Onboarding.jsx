@@ -4,6 +4,12 @@ import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { useSessionProfile } from '../context/SessionProfile'
 import { workspaceId } from '../utils/workspace'
+import { OPCOES_SEGMENTO, segmento } from '../config/segmentos'
+import { formatarDuracao } from '../utils/serviceBundle'
+
+function sugestoes(tipo) {
+  return segmento(tipo).servicos.map(item => ({ ...item, marcado: true, precoTexto: String(item.default_price) }))
+}
 
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 
@@ -16,8 +22,8 @@ export default function Onboarding() {
   const [whatsapp, setWhatsapp] = useState('')
   const [abre, setAbre] = useState('09:00')
   const [fecha, setFecha] = useState('18:00')
-  const [servico, setServico] = useState('Pé e mão')
-  const [preco, setPreco] = useState('50')
+  const [tipo, setTipo] = useState('manicure')
+  const [servicosSugeridos, setServicosSugeridos] = useState(() => sugestoes('manicure'))
   const [linkPublico, setLinkPublico] = useState('')
 
   async function copiarLink() {
@@ -30,9 +36,20 @@ export default function Onboarding() {
     }
   }
 
+  function escolherTipo(novo) {
+    setTipo(novo)
+    setServicosSugeridos(sugestoes(novo))
+  }
+
+  function ajustarServico(i, patch) {
+    setServicosSugeridos(prev => prev.map((item, j) => (j === i ? { ...item, ...patch } : item)))
+  }
+
   async function concluir() {
     if (!nome.trim()) return toast.error('Informe o nome do salão')
     if (whatsapp.replace(/\D/g, '').length < 10) return toast.error('Informe o WhatsApp')
+    const escolhidos = servicosSugeridos.filter(item => item.marcado && item.name.trim())
+    if (escolhidos.length === 0) return toast.error('Escolha pelo menos um serviço')
     setSaving(true)
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
@@ -42,10 +59,15 @@ export default function Onboarding() {
 
     const ws = workspaceId(profile, user.id)
 
-    const { error: perfilErr } = await supabase.from('profiles').update({
+    const perfilBase = {
       business_name: nome.trim(),
       whatsapp: whatsapp.replace(/\D/g, ''),
-    }).eq('id', user.id)
+    }
+    let { error: perfilErr } = await supabase.from('profiles').update({ ...perfilBase, business_type: tipo }).eq('id', user.id)
+    // Banco sem a 046: salva sem o tipo de negócio.
+    if (perfilErr && /business_type/i.test(perfilErr.message || '')) {
+      ({ error: perfilErr } = await supabase.from('profiles').update(perfilBase).eq('id', user.id))
+    }
     if (perfilErr) {
       setSaving(false)
       return toast.error(perfilErr.message || 'Não foi possível salvar o perfil.')
@@ -79,12 +101,23 @@ export default function Onboarding() {
       return toast.error(countErr.message || 'Não foi possível ler os serviços.')
     }
     if (!count) {
-      const { error: servErr } = await supabase.from('services').insert({
+      const linhas = escolhidos.map(item => ({
         user_id: ws,
-        name: servico.trim() || 'Pé e mão',
-        default_price: parseFloat(String(preco).replace(',', '.')) || 50,
-        duration_minutes: 60,
-      })
+        name: item.name.trim(),
+        default_price: parseFloat(String(item.precoTexto).replace(',', '.')) || item.default_price,
+        duration_minutes: item.duration_minutes || 60,
+        maintenance_days: item.maintenance_days || null,
+        price_max: item.price_max || null,
+        pause_after_minutes: item.pause_after_minutes || null,
+        pause_minutes: item.pause_minutes || null,
+      }))
+      let { error: servErr } = await supabase.from('services').insert(linhas)
+      // Banco sem a 047 (ou sem a 032): grava só nome, preço e duração.
+      if (servErr && /price_max|pause_|maintenance_days/i.test(servErr.message || '')) {
+        ({ error: servErr } = await supabase.from('services').insert(
+          linhas.map(({ user_id, name, default_price, duration_minutes }) => ({ user_id, name, default_price, duration_minutes })),
+        ))
+      }
       if (servErr) {
         setSaving(false)
         return toast.error(servErr.message || 'Não foi possível salvar o serviço.')
@@ -108,9 +141,25 @@ export default function Onboarding() {
 
   const passos = [
     {
+      title: 'Qual é o seu negócio?',
+      body: (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
+          {OPCOES_SEGMENTO.map(o => (
+            <button
+              key={o.value}
+              type="button"
+              onClick={() => escolherTipo(o.value)}
+              aria-pressed={tipo === o.value}
+              style={{ ...inp, marginTop: 0, textAlign: 'left', cursor: 'pointer', background: tipo === o.value ? '#eff6ff' : 'white', borderColor: tipo === o.value ? '#2563eb' : '#cbd5e1', fontWeight: tipo === o.value ? 'bold' : 'normal' }}
+            >{o.label}</button>
+          ))}
+        </div>
+      ),
+    },
+    {
       title: 'Nome do salão',
       body: (
-        <input value={nome} onChange={e => setNome(e.target.value)} placeholder="Ex: Studio da Maria" style={inp} />
+        <input value={nome} onChange={e => setNome(e.target.value)} placeholder={segmento(tipo).exemploNome} style={inp} />
       ),
     },
     {
@@ -133,12 +182,20 @@ export default function Onboarding() {
       ),
     },
     {
-      title: 'Primeiro serviço',
+      title: 'Seus serviços',
       body: (
         <div>
-          <input value={servico} onChange={e => setServico(e.target.value)} placeholder="Nome" style={inp} />
-          <label style={lbl}>Preço (R$)</label>
-          <input value={preco} onChange={e => setPreco(e.target.value)} inputMode="decimal" style={inp} />
+          <p style={{ color: '#64748b', fontSize: '13px' }}>Sugestões para começar. Ajuste o preço e desmarque o que você não faz. Dá para mudar tudo depois em Serviços.</p>
+          {servicosSugeridos.map((item, i) => (
+            <div key={item.name + i} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px' }}>
+              <input type="checkbox" checked={item.marcado} onChange={e => ajustarServico(i, { marcado: e.target.checked })} style={{ width: 18, height: 18 }} aria-label={`Usar ${item.name}`} />
+              <span style={{ flex: 1, fontSize: '14px' }}>
+                {item.name}
+                <span style={{ display: 'block', fontSize: '12px', color: '#94a3b8' }}>{formatarDuracao(item.duration_minutes)}{item.price_max ? ' · preço variável' : ''}</span>
+              </span>
+              <input value={item.precoTexto} onChange={e => ajustarServico(i, { precoTexto: e.target.value.replace(/[^0-9.,]/g, '') })} inputMode="decimal" style={{ ...inp, marginTop: 0, width: '90px' }} aria-label={`Preço de ${item.name}`} />
+            </div>
+          ))}
         </div>
       ),
     },

@@ -110,7 +110,7 @@ export default function PortfolioEditor({ userId, coverUrl, logoUrl, onBrandChan
     <div style={{ background: 'white', padding: '20px', borderRadius: '12px', border: '1px solid #ddd', marginBottom: '20px' }}>
       <h3 style={{ marginTop: 0, color: '#db2777' }}>Fotos do perfil</h3>
       <p style={{ color: '#64748b', fontSize: '13px', marginTop: 0 }}>
-        Capa e logo no topo. Unhas, salão ou antes/depois na galeria. Até {MAX} itens. Salve os dados no final da página.
+        Capa e logo no topo. Trabalhos, salão ou antes/depois na galeria. Até {MAX} itens. Salve os dados no final da página.
       </p>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 14 }}>
@@ -132,7 +132,7 @@ export default function PortfolioEditor({ userId, coverUrl, logoUrl, onBrandChan
 
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
         <label className="ui-btn ui-btn-primary" style={{ fontSize: '13px', padding: '8px 12px', cursor: subindo ? 'wait' : 'pointer' }}>
-          <ImagePlus size={16} /> Unha
+          <ImagePlus size={16} /> Trabalho
           <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={subindo} onChange={e => enviarSimples(e, 'unha')} />
         </label>
         <label className="ui-btn ui-btn-ghost" style={{ fontSize: '13px', padding: '8px 12px', cursor: subindo ? 'wait' : 'pointer' }}>
@@ -161,7 +161,7 @@ export default function PortfolioEditor({ userId, coverUrl, logoUrl, onBrandChan
                 </div>
               )}
               <span style={{ position: 'absolute', left: 6, bottom: 6, background: 'rgba(15,23,42,0.7)', color: 'white', fontSize: 10, padding: '2px 6px', borderRadius: 6 }}>
-                {f.kind === 'salao' ? 'Salão' : f.kind === 'antes_depois' ? 'Antes/depois' : 'Unha'}
+                {f.kind === 'salao' ? 'Salão' : f.kind === 'antes_depois' ? 'Antes/depois' : 'Trabalho'}
               </span>
               <button type="button" onClick={() => remover(f)} style={{ position: 'absolute', top: 6, right: 6, background: '#fff', border: 'none', borderRadius: 8, width: 28, height: 28, cursor: 'pointer' }}>
                 <Trash2 size={14} color="#dc2626" />

@@ -1,6 +1,10 @@
 import { money } from './dates'
 
 export function nomeServico(apt) {
+  const itens = Array.isArray(apt?.appointment_services) ? apt.appointment_services : []
+  if (itens.length > 1) {
+    return [...itens].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map(i => i.service_name).join(' + ')
+  }
   if (apt?.services?.name) return apt.services.name
   const extra = String(apt?.cancellation_reason || '')
   if (extra.startsWith('Serviço:')) return extra.replace(/^Serviço:\s*/, '')
@@ -31,7 +35,7 @@ export function msgPedidoPublico({ nome, negocio, start, servico, preco, codigo,
     `Olá, sou *${nome}*!`,
     `Solicitei um horário pelo site${negocio ? ` de *${negocio}*` : ''}.`,
     `📅 *${data} às ${hora}*`,
-    servico ? `💅 *${servico}*` : null,
+    servico ? `✨ *${servico}*` : null,
     preco ? `💰 ${preco}` : null,
     'Status: *' + (status === 'AGENDADO' ? 'confirmado' : 'aguardando confirmação') + '*.',
     codigo ? `Código: *${codigo}*` : null,
@@ -47,7 +51,7 @@ export function msgConfirmarHorario(apt) {
     `Olá ${apt.clients?.name}!`,
     `Seu horário está *confirmado*.`,
     `📅 ${data} às ${hora}`,
-    `💅 ${servico}`,
+    `✨ ${servico}`,
     valor ? `💰 ${valor}` : null,
     'Te espero!',
   ].filter(Boolean).join('\n')
@@ -73,9 +77,9 @@ export function msgZapAgenda(apt, link) {
   const servico = nomeServico(apt)
   const pendente = apt.status === 'PENDENTE'
   if (pendente) {
-    return `Olá ${apt.clients?.name}, vi sua solicitação para *${hora}* (${servico}). Podemos confirmar?\n\n${link}`
+    return `Olá ${apt.clients?.name}, vi sua solicitação para *${hora}* (${servico}). Podemos confirmar?${link ? `\n\n${link}` : ''}`
   }
-  return `Olá ${apt.clients?.name}, confirmando seu horário hoje às *${hora}* · ${servico}.\n\nCartão: ${link}`
+  return `Olá ${apt.clients?.name}, confirmando seu horário hoje às *${hora}* · ${servico}.${link ? `\n\nCartão: ${link}` : ''}`
 }
 
 export function msgRecibo(apt) {
@@ -87,7 +91,7 @@ export function msgRecibo(apt) {
   return [
     `Recibo · ${apt.clients?.name}`,
     `📅 ${data} às ${hora}`,
-    `💅 ${nomeServico(apt)}`,
+    `✨ ${nomeServico(apt)}`,
     valorServico(apt) && metodo !== 'PACOTE' ? `💰 ${valorServico(apt)}` : null,
     pagamento,
     'Obrigada!',
@@ -111,8 +115,10 @@ export function msgPosAtendimento(apt) {
   return `Oi ${nome}! Obrigada pelo atendimento de ${nomeServico(apt)}. Se puder, me conta como ficou 💜`
 }
 
-export function msgRetornoLembrete(nome, dias = 15) {
-  return `Oi ${nome}! Passando para lembrar do retorno das unhas daqui a uns ${dias} dias. Quando quiser, é só marcar pelo link ou me chamar aqui 💜`
+// O lembrete sai quando o retorno já venceu: não promete "daqui a N dias".
+export function msgRetornoLembrete(nome, servico = null) {
+  const doQue = servico ? ` de ${servico}` : ''
+  return `Oi ${nome}! Já está na hora do retorno${doQue}. Quando quiser, é só marcar pelo link ou me chamar aqui 💜`
 }
 
 export function msgCobrancaMensalidade({ name, amount }) {

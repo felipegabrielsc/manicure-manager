@@ -40,7 +40,7 @@ export default function PerfilPublico() {
     )
   }
 
-  const nome = perfil.business_name || 'Manicure'
+  const nome = perfil.business_name || 'Agende seu horário'
   const whatsapp = perfil.whatsapp?.replace(/\D/g, '')
 
   return (
@@ -90,7 +90,7 @@ export default function PerfilPublico() {
                     </div>
                   )}
                   <span style={{ position: 'absolute', left: 8, bottom: 8, background: 'rgba(15,23,42,0.65)', color: 'white', fontSize: 11, padding: '2px 8px', borderRadius: 8 }}>
-                    {f.kind === 'salao' ? 'Salão' : f.kind === 'antes_depois' ? 'Antes / depois' : 'Unhas'}
+                    {f.kind === 'salao' ? 'Salão' : f.kind === 'antes_depois' ? 'Antes / depois' : 'Trabalhos'}
                   </span>
                 </div>
               ))}

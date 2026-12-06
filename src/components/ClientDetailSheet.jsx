@@ -4,6 +4,7 @@ import { money } from '../utils/dates'
 import { formatLongPt, moneyBr, summarizeClient } from '../utils/clientInsights'
 import { textoFrequencia, textoUltimaVisita } from '../utils/clientPortfolio'
 import { labelPagamento } from './pagamentoLabels'
+import FichaTecnica from './FichaTecnica'
 
 export default function ClientDetailSheet({
   cliente,
@@ -107,6 +108,8 @@ export default function ClientDetailSheet({
             Pacote: {Number(cliente.package_used) || 0} de {cliente.package_size} visitas usadas
           </p>
         )}
+
+        <FichaTecnica clienteId={cliente.id} />
 
         <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', margin: '16px 0 8px' }}>
           {[['TODOS', 'Tudo'], ['SERVICOS', 'Serviços'], ['COMPRAS', 'Compras']].map(([id, label]) => (

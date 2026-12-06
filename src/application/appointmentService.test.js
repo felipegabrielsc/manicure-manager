@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { concluirAtendimento, criarAgendamento, reabrirAtendimento, validarRemarcacao } from './appointmentService.js'
+import { concluirAtendimento, criarAgendamento, linkResumo, reabrirAtendimento, remarcar, validarRemarcacao } from './appointmentService.js'
+import { decrementLoyaltyVisit } from '../utils/loyalty'
 
 vi.mock('./financeiroCache.js', () => ({ invalidarFinanceiro: vi.fn() }))
 vi.mock('./financeiroLoad.js', () => ({ sanarCobrancaDaConclusao: vi.fn(async () => {}) }))
-vi.mock('../utils/loyalty', () => ({ incrementLoyaltyVisit: vi.fn(async () => {}) }))
+vi.mock('../utils/loyalty', () => ({
+  incrementLoyaltyVisit: vi.fn(async () => {}),
+  decrementLoyaltyVisit: vi.fn(async () => {}),
+}))
 vi.mock('./notificationService.js', () => ({
   enqueueWaitlistAvailable: vi.fn(async () => ({ ok: true })),
   marcarEnvioManual: vi.fn(async () => {}),
@@ -331,5 +335,59 @@ describe('appointmentService', () => {
     expect(result.ok).toBe(false)
     expect(result.error).toMatch(/Cupom/)
     expect(supabase.calls.inserts.length).toBe(0)
+  })
+})
+
+describe('correções da auditoria', () => {
+  function supabaseSimples() {
+    const calls = { updates: [] }
+    const api = (name) => {
+      const q = {
+        select() { return q }, eq() { return q }, is() { return q },
+        update(patch) { calls.updates.push({ table: name, patch }); return q },
+        maybeSingle() { return Promise.resolve({ data: { package_used: 0 }, error: null }) },
+        single() { return Promise.resolve({ data: null, error: null }) },
+        then(res, rej) { return Promise.resolve({ data: null, error: null }).then(res, rej) },
+      }
+      return q
+    }
+    return {
+      calls,
+      from: api,
+      rpc: vi.fn(async () => ({ data: { ok: true }, error: null })),
+    }
+  }
+
+  it('reabrir atendimento concluído desconta a visita da fidelidade', async () => {
+    decrementLoyaltyVisit.mockClear()
+    const supabase = supabaseSimples()
+    const r = await reabrirAtendimento(supabase, { id: 5, client_id: 'c1', user_id: 'ws', status: 'CONCLUIDO', payment_method: 'PIX' })
+    expect(r.ok).toBe(true)
+    expect(decrementLoyaltyVisit).toHaveBeenCalledWith(supabase, 'c1')
+  })
+
+  it('reabrir atendimento de pacote não mexe na fidelidade por aqui', async () => {
+    decrementLoyaltyVisit.mockClear()
+    const supabase = supabaseSimples()
+    await reabrirAtendimento(supabase, { id: 6, client_id: 'c1', user_id: 'ws', status: 'CONCLUIDO', payment_method: 'PACOTE' })
+    expect(decrementLoyaltyVisit).not.toHaveBeenCalled()
+  })
+
+  it('remarcar usa a duração gravada no agendamento', async () => {
+    const supabase = supabaseSimples()
+    // Expediente 9h–18h: 3h às 16h estoura; com a duração padrão de 60 min passaria.
+    const r = await remarcar(supabase, {
+      agendamento: { id: 7, duration_minutes: 180, services: { name: 'Coloração' }, status: 'AGENDADO' },
+      workspaceId: 'ws',
+      startTime: mondayAt(16),
+      staffId: null,
+      origin: 'https://x',
+    })
+    expect(r.ok).toBe(false)
+  })
+
+  it('link do resumo usa o token, nunca o id sequencial', () => {
+    expect(linkResumo('https://site', { id: 42, public_token: 'abc-123' })).toBe('https://site/resumo/abc-123')
+    expect(linkResumo('https://site', { id: 42 })).toBeNull()
   })
 })

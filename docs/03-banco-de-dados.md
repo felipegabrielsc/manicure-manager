@@ -34,7 +34,15 @@ O README, na revisão anterior a este documento, parava na `039`. Também existe
 - `041_financeiro_indices.sql` — quatro índices. Não muda regra.
 - `042_fidelidade_mensagens_financeiro.sql` — fidelidade desligada por padrão, `clients.bot_messages_enabled`, e correção de mensalidade / “ainda não recebi”. Substitui funções da `035` e da `040`; não edita esses arquivos.
 
-Migrations com o mesmo assunto reescrito várias vezes: `validar_horario_agendamento`, `marcar_horario_site`, `solicitar_horario_publico`, `criar_agendamento_publico`, `sync_appointment_notifications`, `enqueue_notification`. Vale a **última definição na ordem dos arquivos**, se todas tiverem sido aplicadas. A versão atual de `marcar_horario_site` está na `036`.
+Migrations com o mesmo assunto reescrito várias vezes: `validar_horario_agendamento`, `marcar_horario_site`, `solicitar_horario_publico`, `criar_agendamento_publico`, `sync_appointment_notifications`, `enqueue_notification`. Vale a **última definição na ordem dos arquivos**, se todas tiverem sido aplicadas. A versão atual de `marcar_horario_site` e de `validar_horario_agendamento` está na `048`.
+
+- `043_seguranca_financeiro_cupom.sql` — policy de bloqueio, financeiro por profissional, `consumir_cupom`.
+- `044_revoke_funcoes_internas.sql` — tira `anon`/`authenticated` de funções internas (`REVOKE FROM PUBLIC` sozinho não tira o grant explícito do Supabase).
+- `045_auditoria_agenda.sql` — `appointments.duration_minutes` e `public_token`; `get_resumo_publico(token)` substitui `get_resumo_agendamento(id)`, que lia qualquer horário trocando o número.
+- `046_segmento_negocio.sql` — `profiles.business_type`; texto neutro e retorno 7–180 dias em `sync_appointment_notifications`.
+- `047_equipe_servicos_ficha.sql` — `staff_members.work_days`/`accepts_online`, `blocked_slots.staff_id`, serviço (`active`, `price_max`, pausa, `commission_percent`), `appointment_services`, pausa no horário, `client_technical_notes`.
+- `048_agenda_por_profissional.sql` — conflito por profissional no SQL, pausa, "qualquer profissional", vários serviços.
+- `049_financeiro_itens_comissao.sql` — comissão por item na conclusão.
 
 ## Diagrama das relações criadas ou alteradas aqui
 
@@ -133,10 +141,12 @@ A `003` já tinha acrescentado em `transactions`: `category`, `payment_method`, 
 
 | Tabela | Acréscimos verificados |
 | --- | --- |
-| `profiles` | bio, endereço, Instagram, perfil público, lembretes, plano, trial de 14 dias, `salon_owner_id`, `onboarding_done`, `last_seen_at`, capa, logo, `auto_confirm_public`, `ai_enabled`, `deposit_mode`, `deposit_value`, `pix_key` |
-| `appointments` | lembrete enviado, cupom, desconto, profissional, unidade, motivo de cancelamento, push enviado, `deposit_amount`, `deposit_status` (`none`, `pending`, `paid`, `applied`) |
+| `profiles` | `business_type` (046), bio, endereço, Instagram, perfil público, lembretes, plano, trial de 14 dias, `salon_owner_id`, `onboarding_done`, `last_seen_at`, capa, logo, `auto_confirm_public`, `ai_enabled`, `deposit_mode`, `deposit_value`, `pix_key` |
+| `appointments` | `duration_minutes` e `public_token` (045), `pause_start_minutes`, `pause_minutes` (047), lembrete enviado, cupom, desconto, profissional, unidade, motivo de cancelamento, push enviado, `deposit_amount`, `deposit_status` (`none`, `pending`, `paid`, `applied`) |
 | `clients` | fidelidade, mensalidade (`monthly_fee`, dia e offset), pacote (`package_size`, `package_used`), aniversário |
-| `services` | `duration_minutes` padrão 60, `maintenance_days` nulo ou 15, 21 ou 30 |
+| `services` | `duration_minutes` padrão 60, `maintenance_days` nulo ou 7–180 (046), `active`, `price_max`, `pause_after_minutes`, `pause_minutes`, `commission_percent` (047) |
+| `staff_members` | `work_days smallint[]`, `accepts_online` (047) |
+| `blocked_slots` | `staff_id` opcional (047): nulo fecha o salão |
 | `business_hours` | `break_start`, `break_end` |
 
 `deposit_mode` aceita os valores que a constraint da `039` gravar. O front usa `off`, `percent` e `fixed` (`src/utils/deposit.js`).
@@ -145,7 +155,7 @@ A `003` já tinha acrescentado em `transactions`: `category`, `payment_method`, 
 
 Isolamento: `workspace_id()`, `my_salon_owner_id()`, `current_user_is_admin()`, `force_workspace_user_id()`.
 
-Agenda pública: `get_agenda_publica`, `get_perfil_publico`, `get_resumo_agendamento`, `marcar_horario_site`, `limite_pedido_publico`, `entrar_lista_espera`, `validar_horario_agendamento`, `validar_cupom`.
+Agenda pública: `get_agenda_publica`, `get_perfil_publico`, `get_resumo_publico` (045), `marcar_horario_site`, `limite_pedido_publico`, `entrar_lista_espera`, `validar_horario_agendamento`, `validar_cupom`.
 
 Conta: `validar_convite`, `criar_convite`, `consumir_convite`, `criar_convite_staff`, `validar_convite_staff`, `consumir_convite_staff`, `criar_convite_admin`, `ativar_admin_com_convite`, `bootstrap_primeiro_admin`. `ativar_admin_com_codigo` existe e recusa.
 
@@ -154,6 +164,10 @@ Financeiro (`040`): `registrar_recebimento`, `estornar_recebimento`, `cancelar_c
 Fila: `enqueue_notification`, `sync_appointment_notifications`, `claim_due_notifications`, `notify_waitlist`, `admin_fila_saude`.
 
 Assistente: `assistente_cancelar`, `assistente_remarcar`.
+
+Internas da agenda (048, sem grant a ninguém): `_faixa_ocupada`, `_conflito_agenda`, `_fora_do_expediente`. Comissão por item (049): `_comissao_atendimento`.
+
+Tabelas novas (047): `appointment_services` (itens de um horário com vários serviços) e `client_technical_notes` (ficha técnica). As duas com RLS `user_id = workspace_id()`.
 
 Fidelidade: `incrementar_fidelidade` ainda existe na `008`, mas `src/utils/loyalty.js` **não chama** essa RPC. Soma `loyalty_visits` com `update`.
 

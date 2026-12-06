@@ -1,9 +1,9 @@
 import { invalidarFinanceiro } from './financeiroCache.js'
 import { sanarCobrancaDaConclusao } from './financeiroLoad.js'
-import { incrementLoyaltyVisit } from '../utils/loyalty'
+import { decrementLoyaltyVisit, incrementLoyaltyVisit } from '../utils/loyalty'
 import {
+  appointmentDuration,
   fetchSchedulingContext,
-  getServiceDuration,
   validateBookingSlot,
 } from '../utils/scheduling'
 import { openWhatsApp } from '../utils/whatsapp'
@@ -74,6 +74,16 @@ export function validarRemarcacao(input) {
   return validateBookingSlot(input)
 }
 
+/** Colunas novas (045/047) ausentes no banco: tenta de novo sem elas. */
+function colunaNovaAusente(error) {
+  return /duration_minutes|pause_start_minutes|pause_minutes|public_token/i.test(error?.message || '')
+}
+
+/** Link público do resumo. Sem token (banco sem a 045) não há link seguro. */
+export function linkResumo(origin, agendamento) {
+  return agendamento?.public_token ? `${origin}/resumo/${agendamento.public_token}` : null
+}
+
 export async function criarAgendamento(supabase, {
   workspaceId,
   clientId,
@@ -86,11 +96,16 @@ export async function criarAgendamento(supabase, {
   couponId,
   discountApplied,
   clientName,
+  itens = [],
+  pauseStartMinutes = null,
+  pauseMinutes = null,
 }) {
   const ctx = await fetchSchedulingContext(supabase, workspaceId, startTime)
   const validation = validarRemarcacao({
     startTime,
     durationMinutes,
+    pauseStartMinutes,
+    pauseMinutes,
     businessHours: ctx.businessHours,
     appointments: ctx.appointments,
     blockedSlots: ctx.blockedSlots,
@@ -113,7 +128,9 @@ export async function criarAgendamento(supabase, {
     rpcCheck = retry.data
     rpcErr = retry.error
   }
-  if (!rpcErr && rpcCheck?.valid === false) {
+  // Com pausa, o servidor (que não recebe a pausa) seria mais rígido que a tela:
+  // a conferência local acima já considera a pausa.
+  if (!rpcErr && rpcCheck?.valid === false && !(pauseMinutes > 0)) {
     return { ok: false, error: rpcCheck.reason || 'Horário indisponível.' }
   }
 
@@ -147,17 +164,37 @@ export async function criarAgendamento(supabase, {
     coupon_id: couponId || null,
     discount_applied: discountApplied || 0,
   }
+  const extras = {
+    duration_minutes: durationMinutes || null,
+    pause_start_minutes: pauseMinutes > 0 ? pauseStartMinutes : null,
+    pause_minutes: pauseMinutes > 0 ? pauseMinutes : null,
+  }
   let { data, error } = await supabase.from('appointments').insert({
     ...payload,
+    ...extras,
     ...(depositAmount > 0 ? { deposit_amount: depositAmount, deposit_status: 'pending' } : {}),
-  }).select('id').maybeSingle()
-  if (error?.message?.includes('deposit_')) {
+  }).select('id, public_token').maybeSingle()
+  if (error && (error.message?.includes('deposit_') || colunaNovaAusente(error))) {
     const retry = await supabase.from('appointments').insert(payload).select('id').maybeSingle()
     data = retry.data
     error = retry.error
   }
 
   if (error) return { ok: false, error: error.message }
+
+  let avisoItens
+  if (data?.id && itens.length > 1) {
+    const { error: itensErr } = await supabase.from('appointment_services').insert(itens.map(item => ({
+      user_id: workspaceId,
+      appointment_id: data.id,
+      service_id: item.service_id,
+      service_name: item.service_name,
+      price: item.price,
+      duration_minutes: item.duration_minutes,
+      position: item.position,
+    })))
+    if (itensErr) avisoItens = 'Rode as migrations 047 a 049 para gravar todos os serviços do atendimento.'
+  }
 
   if (couponId && !cupomViaRpc) {
     const cupom = await consumirCupomLegado(supabase, couponId)
@@ -178,7 +215,7 @@ export async function criarAgendamento(supabase, {
       clients: { name: clientName || 'Cliente' },
     })
   }
-  return { ok: true, id: data?.id, avisoCupom }
+  return { ok: true, id: data?.id, avisoCupom, avisoItens }
 }
 
 export async function marcarSinalPago(supabase, agendamento, amount) {
@@ -299,6 +336,7 @@ export async function concluirAtendimento(supabase, { agendamento, metodo }) {
 }
 
 export async function reabrirAtendimento(supabase, agendamento) {
+  const fidelidadeContada = agendamento?.status === 'CONCLUIDO' && agendamento?.payment_method !== 'PACOTE'
   let packageUsed = null
   if (agendamento?.payment_method === 'PACOTE' && agendamento.client_id) {
     const { data: cli } = await supabase.from('clients').select('package_used').eq('id', agendamento.client_id).maybeSingle()
@@ -332,17 +370,22 @@ export async function reabrirAtendimento(supabase, agendamento) {
     return financeiro
   }
 
+  // A conclusão somou uma visita no cartão; reabrir tira, senão concluir de novo conta duas.
+  if (fidelidadeContada) await decrementLoyaltyVisit(supabase, agendamento.client_id)
   await syncQuiet(supabase, { ...agendamento, status: 'AGENDADO', payment_method: null })
   if (agendamento.user_id) invalidarFinanceiro(agendamento.user_id)
   return { ok: true, avisoFinanceiro: financeiro.avisoFinanceiro }
 }
 
 export async function remarcar(supabase, { agendamento, workspaceId, startTime, staffId, origin }) {
-  const durationMinutes = getServiceDuration(agendamento.services)
+  // Antes usava só services.duration_minutes, que a Agenda não carregava: valia 60 min sempre.
+  const durationMinutes = appointmentDuration(agendamento)
   const ctx = await fetchSchedulingContext(supabase, workspaceId, startTime, agendamento.id)
   const validation = validarRemarcacao({
     startTime,
     durationMinutes,
+    pauseStartMinutes: agendamento.pause_start_minutes,
+    pauseMinutes: agendamento.pause_minutes,
     businessHours: ctx.businessHours,
     appointments: ctx.appointments,
     blockedSlots: ctx.blockedSlots,
@@ -411,6 +454,11 @@ export async function marcarRetorno(supabase, { agendamento, workspaceId, dias }
     status: 'AGENDADO',
     user_id: workspaceId,
     staff_id: agendamento.staff_id || null,
+    ...(agendamento.duration_minutes ? {
+      duration_minutes: agendamento.duration_minutes,
+      pause_start_minutes: agendamento.pause_start_minutes ?? null,
+      pause_minutes: agendamento.pause_minutes ?? null,
+    } : {}),
   }).select('id').maybeSingle()
   if (error) return { ok: false, error: error.message }
   if (data?.id) {
@@ -453,7 +501,7 @@ export async function avisarEspera(supabase, { item, workspaceId, origin }) {
 export async function enviarLembrete(supabase, agendamento, origin) {
   const tel = agendamento.clients?.phone
   if (!tel) return { ok: false, error: 'Cliente sem telefone' }
-  const link = `${origin}/resumo/${agendamento.id}`
+  const link = linkResumo(origin, agendamento)
   const message = msgLembrete(agendamento, link)
   if (!openWhatsApp(tel, message)) return { ok: false, error: 'Cliente sem telefone' }
   const { error } = await supabase.from('appointments').update({

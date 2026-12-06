@@ -128,7 +128,7 @@ export function planAppointmentNotifications({
       whatsappText: msgPosAtendimento(appointment),
     })
     const days = Number(maintenanceDays)
-    if (![15, 21, 30].includes(days)) return done
+    if (!Number.isFinite(days) || days < 7 || days > 180) return done
     const when = new Date(now.getTime() + days * 24 * 60 * 60 * 1000)
     return [
       ...done,
@@ -138,7 +138,7 @@ export function planAppointmentNotifications({
         when,
         title: 'Retorno',
         body: `${nome} em ${days} dias.`,
-        whatsappText: msgRetornoLembrete(nome, days),
+        whatsappText: msgRetornoLembrete(nome, appointment.services?.name || null),
         channels: ['whatsapp'],
       }),
     ]

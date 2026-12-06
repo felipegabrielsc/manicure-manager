@@ -43,3 +43,7 @@ Nenhum arquivo dedicado. Duração padrão 60 é coberta de forma indireta em `s
 ## K. Impacto
 
 Alterar duração muda horários livres futuros, não o intervalo já gravado de um appointment antigo, porque a duração usada no conflito lê o serviço atual. Isso pode fazer um horário antigo “encolher” ou “crescer” na validação. Confirmar em `getBusyIntervals` antes de mudar a duração de um serviço com agenda cheia.
+
+## Multissegmento e auditoria (045–049)
+
+Serviços podem ser editados, ocultados do site (`active`), ter preço "a partir de" (`price_max`), duração de 15 a 360 min, retorno de até 90 dias, pausa e comissão própria (seção Avançado). Serviço já usado não pode ser apagado: oculte-o.

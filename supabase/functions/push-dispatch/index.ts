@@ -182,7 +182,7 @@ Deno.serve(async (req) => {
     const { data: perfil } = await admin.from('profiles').select('push_enabled').eq('id', ownerId).single()
     if (!perfil?.push_enabled) continue
     await sendToUser(admin, ownerId, {
-      title: 'Retorno de unhas',
+      title: 'Retorno de cliente',
       body: qtd === 1 ? 'Tem 1 cliente para lembrar do retorno hoje.' : `Tem ${qtd} clientes para lembrar do retorno hoje.`,
       url: '/',
     })

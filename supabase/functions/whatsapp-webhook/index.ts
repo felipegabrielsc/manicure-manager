@@ -64,13 +64,15 @@ async function assist(admin: ReturnType<typeof createClient>, workspaceId: strin
 
   const since = new Date().toISOString()
   const until = new Date(Date.now() + 21 * 24 * 60 * 60 * 1000).toISOString()
-  const [services, hours, appointments, blocked, clients, session] = await Promise.all([
-    admin.from('services').select('id, name, duration_minutes, default_price').eq('user_id', workspaceId),
+  const [services, hours, appointments, blocked, clients, session, staff] = await Promise.all([
+    // Precisa das migrations 045–048 aplicadas antes do deploy desta função.
+    admin.from('services').select('id, name, duration_minutes, default_price, pause_after_minutes, pause_minutes').eq('user_id', workspaceId).neq('active', false),
     admin.from('business_hours').select('day_of_week, open_time, close_time, break_start, break_end, is_closed').eq('user_id', workspaceId),
-    admin.from('appointments').select('id, client_id, status, service_id, start_time, services(duration_minutes, name)').eq('user_id', workspaceId).gte('start_time', since).lte('start_time', until),
-    admin.from('blocked_slots').select('id, start_time, end_time').eq('user_id', workspaceId).gte('start_time', since).lte('start_time', until),
+    admin.from('appointments').select('id, client_id, status, service_id, start_time, staff_id, duration_minutes, pause_start_minutes, pause_minutes, services(duration_minutes, name)').eq('user_id', workspaceId).gte('start_time', since).lte('start_time', until),
+    admin.from('blocked_slots').select('id, start_time, end_time, staff_id').eq('user_id', workspaceId).gte('start_time', since).lte('start_time', until),
     admin.from('clients').select('id, name, phone').eq('user_id', workspaceId),
     admin.from('assistant_sessions').select('state').eq('user_id', workspaceId).eq('phone', last11(phone)).maybeSingle(),
+    admin.from('staff_members').select('id, name, active, work_days, accepts_online').eq('user_id', workspaceId).eq('active', true),
   ])
   const client = (clients.data || []).find((item) => last11(item.phone || '') === last11(phone)) || null
   const decision = runAssistantTurn({
@@ -85,6 +87,7 @@ async function assist(admin: ReturnType<typeof createClient>, workspaceId: strin
       businessHours: hours.data || [],
       appointments: appointments.data || [],
       blockedSlots: blocked.data || [],
+      staff: staff.data || [],
     },
   })
 
@@ -108,7 +111,7 @@ async function assist(admin: ReturnType<typeof createClient>, workspaceId: strin
       p_appointment_id: decision.action.appointmentId,
     })
     savedOk = data?.ok === true
-    say = savedOk ? decision.say : (data?.reason || 'Não consegui cancelar. A manicure vai ver.')
+    say = savedOk ? decision.say : (data?.reason || 'Não consegui cancelar. A profissional vai ver.')
   } else if (decision.action?.type === 'reschedule_appointment') {
     const { data } = await admin.rpc('assistente_remarcar', {
       p_salon: workspaceId,
@@ -117,7 +120,7 @@ async function assist(admin: ReturnType<typeof createClient>, workspaceId: strin
       p_quando: decision.action.startTime,
     })
     savedOk = data?.ok === true
-    say = savedOk ? decision.say : (data?.reason || 'Não consegui remarcar. A manicure vai ver.')
+    say = savedOk ? decision.say : (data?.reason || 'Não consegui remarcar. A profissional vai ver.')
   }
 
   await admin.from('assistant_sessions').upsert({

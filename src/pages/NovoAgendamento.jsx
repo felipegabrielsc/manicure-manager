@@ -2,10 +2,11 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
 import { useNavigate, Link } from 'react-router-dom'
-import { ArrowLeft, Calendar, User, Scissors, CheckCircle, AlertCircle, Save, Clock } from 'lucide-react'
+import { ArrowLeft, Calendar, User, Scissors, CheckCircle, AlertCircle, Save, Clock, X } from 'lucide-react'
 import SelectBusca from '../components/SelectBusca'
 import toast from 'react-hot-toast'
-import { fetchSchedulingContext, generateAvailableSlots, getServiceDuration } from '../utils/scheduling'
+import { fetchSchedulingContext, generateAvailableSlots } from '../utils/scheduling'
+import { formatarDuracao, formatarPrecoServico, resumoServicos } from '../utils/serviceBundle'
 import { criarAgendamento } from '../application/appointmentService'
 
 import { calcularDesconto } from '../utils/exportReport'
@@ -25,7 +26,8 @@ export default function NovoAgendamento() {
   const [locations, setLocations] = useState([])
 
   const [selectedClienteId, setSelectedClienteId] = useState('')
-  const [selectedServicoId, setSelectedServicoId] = useState('')
+  const [selectedServicoIds, setSelectedServicoIds] = useState([])
+  const [precoManual, setPrecoManual] = useState('')
   const [selectedStaffId, setSelectedStaffId] = useState('')
   const [selectedLocationId, setSelectedLocationId] = useState('')
   const [cupomCodigo, setCupomCodigo] = useState('')
@@ -48,20 +50,25 @@ export default function NovoAgendamento() {
         supabase.from('locations').select('*').eq('active', true).order('name'),
       ])
       setClientes(c || [])
-      setServicos(s || [])
+      setServicos((s || []).filter(item => item.active !== false))
       setStaffList(st || [])
       setLocations(loc || [])
       const defaultLoc = loc?.find(l => l.is_default)
       if (defaultLoc) setSelectedLocationId(defaultLoc.id)
+      // Profissional logada marca na própria agenda por padrão.
+      if (profile?.staff_member_id) setSelectedStaffId(profile.staff_member_id)
     }
     fetchDados()
   }, [profile])
 
   const clienteSelecionado = clientes.find(c => c.id == selectedClienteId)
-  const servicoSelecionado = servicos.find(s => s.id == selectedServicoId)
+  const servicosSelecionados = selectedServicoIds.map(id => servicos.find(s => String(s.id) === String(id))).filter(Boolean)
+  const pacote = resumoServicos(servicosSelecionados)
+  const selectedServicoId = selectedServicoIds[0] || ''
   const isMensalista = clienteSelecionado?.type === 'MENSALISTA'
-  const precoPreview = servicoSelecionado?.default_price || 0
-  const duracaoPreview = getServiceDuration(servicoSelecionado)
+  const precoDigitado = parseFloat(String(precoManual).replace(',', '.'))
+  const precoPreview = Number.isFinite(precoDigitado) && precoDigitado >= 0 ? precoDigitado : pacote.preco
+  const duracaoPreview = pacote.duracao
   const descontoPreview = cupomAplicado && !isMensalista
     ? calcularDesconto(precoPreview, cupomAplicado.discount_type, cupomAplicado.discount_value)
     : 0
@@ -80,6 +87,8 @@ export default function NovoAgendamento() {
       const bookable = generateAvailableSlots({
         date: dateObj,
         durationMinutes: duracaoPreview,
+        pauseStartMinutes: pacote.pausaInicio,
+        pauseMinutes: pacote.pausa,
         businessHours: ctx.businessHours,
         appointments: ctx.appointments,
         blockedSlots: ctx.blockedSlots,
@@ -90,7 +99,7 @@ export default function NovoAgendamento() {
     }
     loadSlots()
     return () => { cancelled = true }
-  }, [dataDia, selectedServicoId, selectedStaffId, userId, duracaoPreview])
+  }, [dataDia, selectedServicoId, selectedStaffId, userId, duracaoPreview, pacote.pausaInicio, pacote.pausa])
 
   async function aplicarCupom() {
     if (!cupomCodigo || !userId) return
@@ -111,8 +120,19 @@ export default function NovoAgendamento() {
   const optionsServicos = servicos.map(s => ({
     id: s.id,
     label: s.name,
-    subLabel: `R$ ${s.default_price.toFixed(2)} · ${getServiceDuration(s)} min`
+    subLabel: `${formatarPrecoServico(s)} · ${formatarDuracao(s.duration_minutes ?? 60)}`
   }))
+
+  function adicionarServico(id) {
+    if (!id) return
+    setSelectedServicoIds(prev => (prev.some(x => String(x) === String(id)) || prev.length >= 5) ? prev : [...prev, id])
+    setPrecoManual('')
+  }
+
+  function removerServico(id) {
+    setSelectedServicoIds(prev => prev.filter(x => String(x) !== String(id)))
+    setPrecoManual('')
+  }
 
   async function handleSalvar(e) {
     e.preventDefault()
@@ -130,7 +150,10 @@ export default function NovoAgendamento() {
       clientId: selectedClienteId,
       serviceId: selectedServicoId,
       startTime,
-      durationMinutes: getServiceDuration(servicoSelecionado),
+      durationMinutes: pacote.duracao,
+      pauseStartMinutes: pacote.pausaInicio,
+      pauseMinutes: pacote.pausa,
+      itens: pacote.itens,
       staffId: selectedStaffId || null,
       locationId: selectedLocationId || null,
       agreedPrice: precoComDesconto,
@@ -145,6 +168,7 @@ export default function NovoAgendamento() {
     } else {
       toast.success('Agendamento realizado!')
       if (result.avisoCupom) toast(result.avisoCupom, { icon: '⚠️' })
+      if (result.avisoItens) toast(result.avisoItens, { icon: '⚠️' })
       navigate('/')
     }
   }
@@ -177,9 +201,24 @@ export default function NovoAgendamento() {
           <div style={cardStyle}>
             <div style={labelHeaderStyle}>
               <Scissors size={20} color="#2563eb" />
-              <span>Qual serviço?</span>
+              <span>Quais serviços?</span>
             </div>
-            <SelectBusca placeholder="Selecione o serviço..." options={optionsServicos} value={selectedServicoId} onChange={setSelectedServicoId} />
+            {servicosSelecionados.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '10px' }}>
+                {servicosSelecionados.map(s => (
+                  <div key={s.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#eff6ff', borderRadius: '8px', padding: '8px 10px' }}>
+                    <span><strong>{s.name}</strong> <span style={{ fontSize: '12px', color: '#64748b' }}>{formatarPrecoServico(s)} · {formatarDuracao(s.duration_minutes ?? 60)}</span></span>
+                    <button type="button" onClick={() => removerServico(s.id)} aria-label={`Tirar ${s.name}`} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#dc2626' }}><X size={18} /></button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <SelectBusca
+              placeholder={servicosSelecionados.length ? 'Adicionar outro serviço...' : 'Selecione o serviço...'}
+              options={optionsServicos.filter(o => !selectedServicoIds.some(x => String(x) === String(o.id)))}
+              value=""
+              onChange={adicionarServico}
+            />
           </div>
 
           <div style={cardStyle}>
@@ -196,7 +235,7 @@ export default function NovoAgendamento() {
             />
             {selectedServicoId && (
               <p style={{ margin: '8px 0 0', fontSize: '12px', color: '#64748b' }}>
-                Duração estimada: {duracaoPreview} minutos
+                Duração estimada: {formatarDuracao(duracaoPreview)}{pacote.pausa ? ` (com ${pacote.pausa} min de pausa livre no meio)` : ''}
               </p>
             )}
             {selectedServicoId && (
@@ -241,7 +280,7 @@ export default function NovoAgendamento() {
               )}
               {staffList.length > 0 && (
                 <select value={selectedStaffId} onChange={e => setSelectedStaffId(e.target.value)} style={{ ...inputStyle, marginTop: '10px' }}>
-                  <option value="">Qualquer profissional</option>
+                  <option value="">Sem profissional (ocupa a agenda de todas)</option>
                   {staffList.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               )}
@@ -278,6 +317,16 @@ export default function NovoAgendamento() {
                 <div>
                   <strong style={{ fontSize: '28px', color: '#14532d', display: 'block' }}>R$ {precoComDesconto.toFixed(2)}</strong>
                   {descontoPreview > 0 && <span style={{ fontSize: '12px', color: '#64748b', textDecoration: 'line-through' }}>R$ {precoPreview.toFixed(2)}</span>}
+                  <label style={{ display: 'block', margin: '10px auto 6px', fontSize: '12px', color: '#166534', maxWidth: 260 }}>
+                    Valor combinado {pacote.variavel ? `(tabela: R$ ${pacote.preco.toFixed(2)} a R$ ${pacote.precoMax.toFixed(2)})` : '(opcional)'}
+                    <input
+                      value={precoManual}
+                      onChange={e => setPrecoManual(e.target.value.replace(/[^0-9.,]/g, ''))}
+                      placeholder={pacote.preco.toFixed(2)}
+                      inputMode="decimal"
+                      style={{ ...inputStyle, marginTop: '4px', padding: '10px', textAlign: 'center' }}
+                    />
+                  </label>
                   <span style={{ fontSize: '14px', color: '#15803d' }}>
                     <AlertCircle size={14} style={{ display: 'inline', verticalAlign: 'middle' }} /> Receber após o serviço
                   </span>

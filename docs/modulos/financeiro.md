@@ -61,3 +61,7 @@ Não coberto: render da página, RPC real, corrida de dois recebimentos no banco
 ## K. Impacto
 
 Qualquer mudança em `roundMoney`, status ou na lista de colunas de `transactions` precisa dos testes de domínio e de carga. Não editar a `040` já aplicada. Função nova vai em `042`. Não reintroduzir `staff_id` no select.
+
+## Multissegmento e auditoria (045–049)
+
+Comissão por item (049): cada serviço usa a própria comissão ou, sem ela, a da profissional. Desconto dividido proporcionalmente.

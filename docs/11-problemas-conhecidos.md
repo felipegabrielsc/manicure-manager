@@ -45,6 +45,18 @@ Referência: commit `4f7498e` (texto original). Itens corrigidos nesta rodada ci
 
 - Movido para `docs/arquivo/plano-de-acao.md` com aviso de histórico. Não usar como especificação.
 
+### 9. Agenda tratava o salão como uma cadeira — corrigido na `048`
+
+- O SQL ignorava a profissional e a página pública recusava horários livres de outra profissional. Agora JS e SQL usam a mesma regra (ver `05-regras-de-negocio.md`).
+
+### 10. Duração lida do serviço atual — corrigido na `045`
+
+- Mudar a duração de um serviço mudava a ocupação de horários já marcados. A duração agora é gravada no horário.
+
+### 11. Reabrir atendimento não desfazia a fidelidade — corrigido no front
+
+- `reabrir` agora desconta a visita com `decrementLoyaltyVisit`.
+
 ## Limitações, não bugs
 
 - Plano Pro continua só navegação (decisão consciente; ver `docs/12-historico-decisoes.md`).
@@ -53,6 +65,8 @@ Referência: commit `4f7498e` (texto original). Itens corrigidos nesta rodada ci
 - Lint não falha o CI.
 - Assistente de WhatsApp só existe com `ai_enabled` e gateway.
 - `derivarLivro` permanece como fallback de leitura se a `040` não existir.
+- Assistente do WhatsApp marca um serviço por vez e escolhe "qualquer profissional".
+- Horários com vários serviços guardam o primeiro em `service_id`; relatórios por serviço contam só esse.
 - Pedido LGPD de exclusão grava `profiles.deletion_requested_at`; não há purge automático.
 
 ## Não confirmado

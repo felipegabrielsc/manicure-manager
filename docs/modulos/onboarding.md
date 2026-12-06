@@ -43,3 +43,7 @@ Nenhum.
 ## K. Impacto
 
 `booking_active: true` abre a agenda pública no fim deste fluxo, mesmo que a dona ainda não tenha revisado o expediente.
+
+## Multissegmento e auditoria (045–049)
+
+Primeiro passo pergunta o tipo de negócio e sugere serviços com preço editável. Sem a 046/047, grava sem as colunas novas.

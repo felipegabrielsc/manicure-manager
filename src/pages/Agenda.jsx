@@ -37,6 +37,7 @@ import {
   reenviarManual,
   registrarLembreteRetorno,
   remarcar,
+  linkResumo,
 } from '../application/appointmentService'
 
 export default function Agenda() {
@@ -168,7 +169,11 @@ export default function Agenda() {
     setLoading(true)
     const inicioDia = new Date(dataAtual); inicioDia.setHours(0, 0, 0, 0)
     const fimDia = new Date(dataAtual); fimDia.setHours(23, 59, 59, 999)
-    const { data } = await supabase.from('appointments').select(`*, clients (name, type, phone, monthly_fee), services (name, default_price), staff_members (name)`).gte('start_time', inicioDia.toISOString()).lte('start_time', fimDia.toISOString()).order('start_time', { ascending: true })
+    const base = '*, clients (name, type, phone, monthly_fee), services (name, default_price, duration_minutes), staff_members (name)'
+    const consulta = (campos) => supabase.from('appointments').select(campos).gte('start_time', inicioDia.toISOString()).lte('start_time', fimDia.toISOString()).order('start_time', { ascending: true })
+    let { data, error } = await consulta(`${base}, appointment_services (service_name, position)`)
+    // Banco sem a 047: carrega sem os itens em vez de deixar a agenda vazia.
+    if (error) ({ data } = await consulta(base))
     if (data) setAgendamentos(data)
     setLoading(false)
   }
@@ -176,6 +181,8 @@ export default function Agenda() {
   const handleToggleClick = (agendamento) => {
     if (agendamento.status === 'FALTOU' || agendamento.status === 'CANCELADO') return
     if (agendamento.status === 'CONCLUIDO') {
+      // Reabrir desfaz cobrança, pacote e fidelidade: pede confirmação.
+      if (!window.confirm(`Reabrir o atendimento de ${agendamento.clients?.name || 'cliente'}? O recebimento lançado será estornado.`)) return
       reabrir(agendamento)
     } else {
       setIdParaConcluir(agendamento.id)
@@ -347,7 +354,7 @@ export default function Agenda() {
             <h3 style={{ marginTop: 0 }}>Marcar retorno?</h3>
             <p style={{ color: '#64748b', fontSize: '14px' }}>{aptRetorno.clients?.name} no mesmo horário daqui a:</p>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {[15, 21, 30].map(d => (
+              {[15, 21, 30, 45, 60].map(d => (
                 <button key={d} onClick={() => agendarRetorno(d)} style={{ ...btnPagamento, flex: 1 }}> {d} dias</button>
               ))}
             </div>
@@ -509,7 +516,7 @@ export default function Agenda() {
       {retornos.length > 0 && (
         <div className="page-inner" style={{ padding: '12px 15px' }}>
           <div style={{ background: '#fdf2f8', border: '1px solid #f9a8d4', borderRadius: '12px', padding: '12px' }}>
-            <div style={{ fontWeight: 'bold', color: '#9d174d', marginBottom: '8px' }}>Retorno de unhas ({retornos.length})</div>
+            <div style={{ fontWeight: 'bold', color: '#9d174d', marginBottom: '8px' }}>Retornos ({retornos.length})</div>
             {retornos.slice(0, 5).map(item => (
               <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', fontSize: '13px', borderTop: '1px solid #fbcfe8' }}>
                 <span>{item.client_name || 'Cliente'}</span>
@@ -642,7 +649,7 @@ function CardAgendamento({ agendamento, onToggle, onOpenOptions, onTutorial, onR
 
   const abrirWhatsapp = async (e) => {
     e.stopPropagation()
-    const linkCartao = `${window.location.origin}/resumo/${agendamento.id}`
+    const linkCartao = linkResumo(window.location.origin, agendamento)
     const result = await reenviarManual(supabase, agendamento, msgZapAgenda(agendamento, linkCartao))
     if (!result.ok) toast.error(result.error || 'Sem telefone!')
   }
