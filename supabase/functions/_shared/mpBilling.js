@@ -130,3 +130,17 @@ export function replayNotifications(steps, seed = {}) {
   }
   return { event, profile, results }
 }
+
+/**
+ * O pagamento cobre o plano? Usa o preço gravado na preferência (metadata.price)
+ * e, se não houver, o preço atual do plano. Moeda tem que ser BRL.
+ */
+export function paymentCoversPlan(payment, planPrice) {
+  const currency = String(payment?.currency_id || 'BRL').toUpperCase()
+  if (currency !== 'BRL') return false
+  const paid = Number(payment?.transaction_amount)
+  const metaPrice = Number(payment?.metadata?.price)
+  const expected = Number.isFinite(metaPrice) && metaPrice > 0 ? metaPrice : Number(planPrice)
+  if (!Number.isFinite(paid) || !Number.isFinite(expected) || expected <= 0) return false
+  return paid + 0.009 >= expected
+}

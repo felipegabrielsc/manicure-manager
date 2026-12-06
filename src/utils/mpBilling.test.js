@@ -5,6 +5,7 @@ import {
   planPeriodDays,
   reduceBillingEvent,
   replayNotifications,
+  paymentCoversPlan,
   resolvePayer,
 } from '../../supabase/functions/_shared/mpBilling.js'
 
@@ -160,5 +161,23 @@ describe('mpBilling', () => {
     expect(planPeriodDays('yearly')).toBe(365)
     const iso = computeExpiryIso(now, null, 365)
     expect(iso.startsWith('2027-10-19')).toBe(true)
+  })
+})
+
+describe('paymentCoversPlan', () => {
+  it('aceita valor igual ao do plano', () => {
+    expect(paymentCoversPlan({ transaction_amount: 39.9, currency_id: 'BRL' }, 39.9)).toBe(true)
+  })
+  it('recusa valor menor que o do plano', () => {
+    expect(paymentCoversPlan({ transaction_amount: 1, currency_id: 'BRL' }, 39.9)).toBe(false)
+  })
+  it('usa o preço gravado na preferência quando existe', () => {
+    expect(paymentCoversPlan({ transaction_amount: 29.9, metadata: { price: 29.9 } }, 39.9)).toBe(true)
+  })
+  it('recusa moeda diferente de BRL', () => {
+    expect(paymentCoversPlan({ transaction_amount: 39.9, currency_id: 'USD' }, 39.9)).toBe(false)
+  })
+  it('recusa quando não há preço para comparar', () => {
+    expect(paymentCoversPlan({ transaction_amount: 39.9 }, null)).toBe(false)
   })
 })

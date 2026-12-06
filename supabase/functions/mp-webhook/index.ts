@@ -3,6 +3,7 @@ import { json } from '../_shared/cors.ts'
 import {
   billingAction,
   computeExpiryIso,
+  paymentCoversPlan,
   planPeriodDays,
   resolvePayer,
 } from '../_shared/mpBilling.js'
@@ -165,6 +166,19 @@ Deno.serve(async (req) => {
       }
       if (!payer.userId) {
         return json({ ok: true, ignored: 'sem user_id' })
+      }
+
+      const { data: planRow } = payer.planId
+        ? await admin.from('subscription_plans').select('price').eq('id', payer.planId).maybeSingle()
+        : { data: null }
+      if (!paymentCoversPlan(payment, planRow?.price)) {
+        logSafe('mp_amount_mismatch', {
+          paymentId: String(payment.id),
+          amount: payment.transaction_amount,
+          currency: payment.currency_id,
+          expected: payment.metadata?.price ?? planRow?.price ?? null,
+        })
+        return json({ ok: true, ignored: 'valor não confere com o plano' })
       }
 
       const claimed = await claimActivation(admin, String(payment.id), {

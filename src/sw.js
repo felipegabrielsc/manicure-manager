@@ -31,7 +31,11 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
-        if ('focus' in client) return client.focus()
+        if ('focus' in client) {
+          // App já aberto: leva para a tela do aviso, não só dá foco.
+          const go = 'navigate' in client ? client.navigate(url).catch(() => client) : Promise.resolve(client)
+          return go.then((c) => (c || client).focus())
+        }
       }
       return self.clients.openWindow(url)
     }),
