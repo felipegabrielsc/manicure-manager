@@ -125,3 +125,7 @@ Não misture a anon key de produção no `.env` da máquina se o teste grava cli
 - Colar secret em issue, log ou variável `VITE_`
 - Rodar `bootstrap_primeiro_admin` se já existe admin
 - Apagar `financial_payments` para “limpar teste”
+
+## Link "Meu horário" nas mensagens
+
+Defina o secret `PUBLIC_APP_URL` nas edge functions (mesmo valor de `VITE_PUBLIC_APP_URL`) para o `notification-dispatch` acrescentar o link de gerenciar o horário. Sem ele, as mensagens saem como antes.

@@ -47,3 +47,7 @@ Gravar expediente vazio fecha a agenda pública e os slots. `booking_active = fa
 ## Multissegmento e auditoria (045–049)
 
 Tipo de negócio (`business_type`, 046) muda sugestões e exemplos. Bloqueio pode fechar o salão todo ou só a agenda de uma profissional.
+
+## Regras do link (050)
+
+No cartão do link: "Ver como a cliente vê" e o bloco "Regras do link" (antecedência mínima, dias abertos, intervalo entre horários, prazo para a cliente mudar, recado antes de confirmar). Só a dona edita. Sem a `050` no banco o bloco não aparece. Salva direto em `profiles`.

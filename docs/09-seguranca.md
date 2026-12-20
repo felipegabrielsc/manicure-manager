@@ -83,3 +83,7 @@ Formulários usam `required` e checagens pontuais (senha, WhatsApp com 10 dígit
 - Logs de acesso e backup automático do plano Supabase contratado.
 - Cabeçalhos HTTP da Vercel.
 - Rate limit além de `limite_pedido_publico`.
+
+## Autoatendimento pelo token (050)
+
+Quem tem o `public_token` do horário pode ver, cancelar e remarcar. O token é UUID aleatório e não aparece em listagens. Limites: prazo do salão, só `PENDENTE`/`AGENDADO`, no máximo 3 mudanças, lock por salão. As RPCs não devolvem telefone de outras clientes. O link só é acrescentado às mensagens quando `PUBLIC_APP_URL` (secret da edge function) começa com http(s).

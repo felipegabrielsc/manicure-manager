@@ -2,29 +2,29 @@
 
 ## A. Objetivo
 
-A cliente pede horário sem conta. O salão aceita ou recusa na Agenda.
+A cliente marca sozinha, sem conta: escolhe serviços, profissional, dia e hora, deixa nome e WhatsApp e recebe um link para ver, pôr na agenda do celular, remarcar ou cancelar. O salão aceita ou recusa na Agenda.
 
 ## B. Arquitetura interna
 
-`AgendamentoPublico.jsx` é o formulário. `PerfilPublico.jsx` é `/perfil/:userId`. `ResumoAgendamento.jsx` é `/resumo/:id`. Nenhuma das três usa `AppLayout`.
+`AgendamentoPublico.jsx` é um assistente por etapas: serviços → profissional (só se houver equipe) → horário → dados → revisão → pronto. Cada etapa entra no histórico do navegador, então o voltar do celular volta uma etapa. Uma barra fixa embaixo mostra o resumo e o botão da etapa. `PerfilPublico.jsx` é `/perfil/:userId`. `ResumoAgendamento.jsx` é `/resumo/:token` ("Meu horário"). Nenhuma das três usa `AppLayout`.
 
 ## C. Arquivos
 
-As três páginas, `src/utils/bookingMessages.js`, `src/utils/deposit.js` (`pixCopyText`), RPCs nas migrations `016` em diante, versão vigente de `marcar_horario_site` na `036`.
+As três páginas; `src/utils/publicBooking.js` (regras, horários livres, textos, `.ics`, Google Agenda, memória da cliente no aparelho); `src/components/booking/` (`DayStrip`, `SlotPicker`, `useDisponibilidade`, `booking.css`); `src/utils/scheduling.js` (`fetchPublicOccupation`, `mapPublicBusy`); `src/utils/bookingMessages.js`; `src/utils/deposit.js`. Versão vigente das RPCs na `050`.
 
 ## D. Fluxo
 
-A página chama RPCs para perfil, horários ocupados e o pedido. Não faz `insert` anônimo em `appointments`. O sucesso mostra pedido enviado ou horário confirmado, conforme `auto_confirm_public`. Dia sem vaga oferece `entrar_lista_espera`. Agenda com `booking_active = false` mostra Agenda Fechada.
+A página lê `get_agenda_publica` (serviços, equipe, expediente, regras) e `get_ocupacao_publica` (ocupação de vários dias de uma vez, para marcar na faixa de dias quais têm vaga e achar o "Primeiro horário livre"). Sem a `050`, cai para `get_agenda_publica` dia a dia. Não faz `insert` anônimo em `appointments`. Atalhos: "Repetir o último" (só no aparelho, `localStorage` `agendar:<salão>`, apagável) e "Primeiro horário livre". Dia sem vaga oferece `entrar_lista_espera`. Link com id inválido mostra "Link não encontrado"; agenda com `booking_active = false` mostra Agenda fechada com botão de WhatsApp. O sucesso tem Google Agenda, arquivo `.ics` e o link "Ver ou mudar meu horário".
 
 O salão copia o link em Configurações: `/agendar/` + id do workspace.
 
 ## E. Banco
 
-`marcar_horario_site`, `get_agenda_publica`, `get_perfil_publico`, `limite_pedido_publico`, `public_booking_hits`, `waitlist`. A `004` fecha o acesso anônimo direto às tabelas. Front e SQL precisam estar alinhados.
+`marcar_horario_site`, `get_agenda_publica`, `get_ocupacao_publica`, `get_resumo_publico`, `cancelar_pelo_cliente`, `remarcar_pelo_cliente`, `get_perfil_publico`, `limite_pedido_publico`, `public_booking_hits`, `waitlist`. A `004` fecha o acesso anônimo direto às tabelas. Front e SQL precisam estar alinhados.
 
 ## F. Regras
 
-Lock por salão na transação. Conflito com expediente, almoço, bloqueio e horário ocupado, na função da `036`. Cupom opcional. Sinal PIX é texto com a chave, não um pagamento liquidado. O status inicial padrão no trecho lido é `PENDENTE`, e a função pode trocar se a confirmação automática estiver ligada. Ler o restante da `036` antes de mudar o status.
+Lock por salão na transação. Conflito com expediente, almoço, bloqueio e horário ocupado (inclui `CONCLUIDO`). Antecedência mínima e dias abertos (regras do link, ver `05-regras-de-negocio.md`). Cancelar/remarcar pelo link segue o prazo do salão e o limite de 3 mudanças. Cupom opcional. Sinal PIX é texto com a chave, não um pagamento liquidado. O status inicial padrão no trecho lido é `PENDENTE`, e a função pode trocar se a confirmação automática estiver ligada. Ler o restante da `036` antes de mudar o status.
 
 ## G. Dependências
 
@@ -42,7 +42,7 @@ Agenda fechada, nenhum horário livre, limite de pedido. Textos da página estã
 
 ## J. Testes
 
-`bookingMessages.test.js`. Sem teste da RPC nem da página.
+`bookingMessages.test.js`, `publicBooking.test.js`. As RPCs da `050` foram testadas em PGlite antes do PR; o roteiro não está no repositório. Sem teste automatizado da página.
 
 ## K. Impacto
 
@@ -51,3 +51,9 @@ Alterar a assinatura de `marcar_horario_site` quebra o front na hora. Manter os 
 ## Multissegmento e auditoria (045–049)
 
 A cliente pode escolher até 5 serviços e a profissional, ou "Qualquer profissional". Serviço com preço variável aparece como "a partir de". Pausa do serviço (ex.: tempo de ação da tinta) libera o meio do horário para outro atendimento. Precisa das migrations 045–048.
+
+## Comparação com outros sistemas (dez/2026)
+
+Sistemas grandes do mercado pedem conta (e-mail e senha) para fechar o horário. Aqui a cliente só deixa nome e WhatsApp e gerencia tudo pelo link do horário. Diferenciais: barra de resumo fixa, "Primeiro horário livre", "Repetir o último" sem cadastro, regras do link configuráveis pelo salão e remarcação pela própria cliente.
+
+Limitação: horários calculados no fuso America/Sao_Paulo.

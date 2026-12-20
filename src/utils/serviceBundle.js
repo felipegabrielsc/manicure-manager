@@ -45,8 +45,10 @@ export function resumoServicos(servicos = []) {
 export function formatarPrecoServico(servico) {
   const p = Number(servico?.default_price) || 0
   const max = Number(servico?.price_max) || 0
-  if (max > p) return `a partir de R$ ${p.toFixed(2)}`
-  return `R$ ${p.toFixed(2)}`
+  // Vírgula nos centavos e ponto no milhar, como a cliente lê: R$ 1.200,00.
+  const reais = p.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  if (max > p) return `a partir de R$ ${reais}`
+  return `R$ ${reais}`
 }
 
 export function formatarDuracao(min) {

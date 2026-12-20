@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { Scissors, MapPin, Instagram, Calendar, MessageCircle, Clock } from 'lucide-react'
+import { formatarDuracao, formatarPrecoServico } from '../utils/serviceBundle'
 
 export default function PerfilPublico() {
   const { userId } = useParams()
@@ -27,6 +28,10 @@ export default function PerfilPublico() {
     }
     load()
   }, [userId])
+
+  useEffect(() => {
+    if (perfil?.business_name) document.title = perfil.business_name
+  }, [perfil])
 
   if (loading) {
     return <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#666' }}>Carregando...</div>
@@ -111,10 +116,10 @@ export default function PerfilPublico() {
                   <div>
                     <strong style={{ color: '#1e293b' }}>{s.name}</strong>
                     <span style={{ display: 'block', fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-                      <Clock size={12} style={{ display: 'inline', verticalAlign: 'middle' }} /> {s.duration_minutes ?? 60} min
+                      <Clock size={12} style={{ display: 'inline', verticalAlign: 'middle' }} /> {formatarDuracao(s.duration_minutes ?? 60)}
                     </span>
                   </div>
-                  <span style={{ color: '#16a34a', fontWeight: 'bold' }}>R$ {Number(s.default_price).toFixed(2)}</span>
+                  <span style={{ color: '#16a34a', fontWeight: 'bold' }}>{formatarPrecoServico(s)}</span>
                 </div>
               ))}
             </div>

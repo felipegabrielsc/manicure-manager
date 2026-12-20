@@ -149,8 +149,26 @@ function staffFor(catalog, excludeAppointmentId) {
   return { staffId: null, staffCandidates: team.length > 0 ? team : null }
 }
 
+// Regras do link (050): o servidor recusa marcação nova antes da antecedência
+// mínima ou além dos dias abertos, então o assistente nem oferece.
+function linkRules(catalog, excludeAppointmentId) {
+  if (excludeAppointmentId) return { noticeMinutes: 0, maxDays: null }
+  const notice = Number(catalog.profile?.booking_min_notice_minutes)
+  const days = Number(catalog.profile?.booking_max_days)
+  return {
+    noticeMinutes: Number.isFinite(notice) && notice > 0 ? notice : 0,
+    maxDays: Number.isFinite(days) && days > 0 ? days : null,
+  }
+}
+
 function assess(instant, catalog, { service, excludeAppointmentId, now }) {
   const duration = service?.duration_minutes || 60
+  const rules = linkRules(catalog, excludeAppointmentId)
+  const base = now instanceof Date ? now : new Date(now)
+  if (rules.maxDays && new Date(instant).getTime() > base.getTime() + (rules.maxDays + 1) * 24 * 60 * 60 * 1000) {
+    return { valid: false, reason: 'A agenda ainda não abriu para essa data.' }
+  }
+  const earliest = new Date(base.getTime() + rules.noticeMinutes * 60 * 1000)
   return validateBookingSlot({
     ...staffFor(catalog, excludeAppointmentId),
     pauseStartMinutes: service?.pause_after_minutes ?? null,
@@ -162,7 +180,7 @@ function assess(instant, catalog, { service, excludeAppointmentId, now }) {
     blockedSlots: shiftedBlocked(catalog),
     servicesMap: Object.fromEntries((catalog.services || []).map((item) => [item.id, item])),
     excludeAppointmentId,
-    now: wallClock(now),
+    now: wallClock(earliest),
   })
 }
 

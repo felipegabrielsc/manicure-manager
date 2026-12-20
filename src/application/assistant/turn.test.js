@@ -55,6 +55,14 @@ describe('assistente', () => {
     })
   })
 
+  it('não oferece horário antes da antecedência mínima do link', () => {
+    // 15:00Z = 12:00 em São Paulo, quinta. Sexta tem expediente; com 2 dias de
+    // antecedência, nada de sexta pode ser oferecido.
+    const comRegra = { ...catalog, profile: { ...catalog.profile, booking_min_notice_minutes: 2880 } }
+    const turn = runAssistantTurn({ text: 'Quero marcar unha sexta', catalog: comRegra, now })
+    expect(turn.nextState.offered || []).toHaveLength(0)
+  })
+
   it('recusa horário ocupado pela regra da agenda', () => {
     const turn = runAssistantTurn({ text: 'quero marcar unha sexta as 14', catalog, now })
     expect(turn.action).toBeNull()

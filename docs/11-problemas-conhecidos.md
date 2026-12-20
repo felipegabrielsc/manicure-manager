@@ -75,3 +75,16 @@ Referência: commit `4f7498e` (texto original). Itens corrigidos nesta rodada ci
 - Tempo real das consultas.
 - Se `push-dispatch` e `notification-dispatch` estão os dois agendados.
 - Divergência byte a byte entre `recalcular_status_cobranca` e `statusFinanceiro`.
+
+## Corrigidos na 050
+
+- Link com id inválido mostrava "Agenda fechada"; agora "Link não encontrado".
+- Perfil público listava serviço escondido.
+- SQL não contava `CONCLUIDO` como ocupado, a tela contava.
+- Preços com ponto ("R$ 80.00"); agora "R$ 80,00".
+
+## Em aberto
+
+- Fuso fixo em America/Sao_Paulo.
+- Assistente do WhatsApp marca um serviço por vez.
+- `docs/manual-usuario/` citado no AGENTS.md não existe; o manual da usuária não foi atualizado.

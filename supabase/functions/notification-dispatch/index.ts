@@ -3,7 +3,7 @@ import webpush from 'npm:web-push@3.6.7'
 import { json } from '../_shared/cors.ts'
 import { morningSaoPauloIso } from '../_shared/whatsapp/format.ts'
 import { createWhatsAppProvider } from '../_shared/whatsapp/provider.ts'
-import { allowSend, classifySendResult, dispatchLogEntry, STUCK_SENDING_MS, WHATSAPP_BURST_LIMIT } from '../../../src/application/dispatchPolicy.js'
+import { allowSend, classifySendResult, comLinkDoHorario, dispatchLogEntry, STUCK_SENDING_MS, TIPOS_COM_LINK_DO_HORARIO, WHATSAPP_BURST_LIMIT } from '../../../src/application/dispatchPolicy.js'
 import { retryAfterFailure } from '../../../src/application/notificationPlan.js'
 
 function authorized(req: Request) {
@@ -278,7 +278,13 @@ Deno.serve(async (req) => {
         continue
       }
       const phone = await destinationPhone(admin, row)
-      const text = row.payload?.text || row.payload?.body || ''
+      let text = row.payload?.text || row.payload?.body || ''
+      // Link "Meu horário" (050). PUBLIC_APP_URL é o mesmo domínio do VITE_PUBLIC_APP_URL.
+      const appUrl = Deno.env.get('PUBLIC_APP_URL') || ''
+      if (appUrl && row.appointment_id && TIPOS_COM_LINK_DO_HORARIO.includes(row.type)) {
+        const { data: apt } = await admin.from('appointments').select('public_token').eq('id', row.appointment_id).maybeSingle()
+        text = comLinkDoHorario(text, { type: row.type, token: apt?.public_token, baseUrl: appUrl })
+      }
       sentByWorkspace[row.user_id] = (sentByWorkspace[row.user_id] || 0) + 1
       const result = await whatsapp.sendText({
         sessionId: connection.provider_session_id,
