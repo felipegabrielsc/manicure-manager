@@ -52,6 +52,9 @@ export default function Configuracoes() {
   const [equipe, setEquipe] = useState([])
   // null = banco sem a 046 (campo some da tela e não vai no salvar).
   const [tipoNegocio, setTipoNegocio] = useState(null)
+  // null = banco sem a 050 (bloco de regras do link some).
+  const [regrasLink, setRegrasLink] = useState(null)
+  const [salvandoRegras, setSalvandoRegras] = useState(false)
   
   const diasSemana = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 
@@ -106,6 +109,15 @@ export default function Configuracoes() {
         setDepositValue(perfil.deposit_value != null ? String(perfil.deposit_value) : '')
         setPixKey(perfil.pix_key || '')
         setTipoNegocio(Object.prototype.hasOwnProperty.call(perfil, 'business_type') ? (perfil.business_type || 'manicure') : null)
+        setRegrasLink(Object.prototype.hasOwnProperty.call(perfil, 'booking_min_notice_minutes')
+          ? {
+            antecedencia: String(perfil.booking_min_notice_minutes ?? 60),
+            dias: String(perfil.booking_max_days ?? 60),
+            intervalo: String(perfil.booking_slot_step ?? 30),
+            cancelar: perfil.client_cancel_min_hours === null || perfil.client_cancel_min_hours === undefined ? 'nao' : String(perfil.client_cancel_min_hours),
+            politica: perfil.booking_policy || '',
+          }
+          : null)
     } else if (ws === user.id) {
         await supabase.from('profiles').insert({ id: user.id, booking_active: true })
         setAgendamentoAtivo(true)
@@ -183,6 +195,24 @@ export default function Configuracoes() {
     if (error) return toast.error(error.message || 'Não voltou para a fila')
     setFilaMorta(prev => prev.filter(item => item.id !== id))
     toast.success('Aviso voltou para a fila')
+  }
+
+  async function salvarRegrasLink() {
+    if (!regrasLink || !userId) return
+    setSalvandoRegras(true)
+    const { error } = await supabase.from('profiles').update({
+      booking_min_notice_minutes: Number(regrasLink.antecedencia),
+      booking_max_days: Number(regrasLink.dias),
+      booking_slot_step: Number(regrasLink.intervalo),
+      client_cancel_min_hours: regrasLink.cancelar === 'nao' ? null : Number(regrasLink.cancelar),
+      booking_policy: regrasLink.politica.trim().slice(0, 600) || null,
+    }).eq('id', userId)
+    setSalvandoRegras(false)
+    if (error) {
+      console.error(error)
+      return toast.error('Não consegui salvar as regras do link.')
+    }
+    toast.success('Regras do link salvas!')
   }
 
   async function salvarDadosGerais() {
@@ -539,6 +569,59 @@ export default function Configuracoes() {
                     {savingLock ? <Loader2 size={14} className="spin" /> : (agendamentoAtivo ? <><Unlock size={14}/> Bloquear</> : <><Lock size={14}/> Liberar</>)}
                 </button>
             </div>
+
+            <a href={`/agendar/${userId}`} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginTop: '12px', color: '#2563eb', fontWeight: 'bold', fontSize: '14px', textDecoration: 'none' }}>
+                <ExternalLink size={16} /> Ver como a cliente vê
+            </a>
+
+            {regrasLink && userId === authUserId && (
+              <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
+                <strong style={{ display: 'block', marginBottom: '4px' }}>Regras do link</strong>
+                <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 12px' }}>Valem para o site e para o atendimento automático do WhatsApp.</p>
+                <div style={{ display: 'grid', gap: '10px', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+                  <label style={{ fontSize: '13px', fontWeight: 'bold', color: '#334155' }}>Antecedência mínima
+                    <select value={regrasLink.antecedencia} onChange={e => setRegrasLink(r => ({ ...r, antecedencia: e.target.value }))} style={{ ...inputStyle, marginTop: '4px' }}>
+                      <option value="0">Sem mínimo</option>
+                      <option value="30">30 minutos</option>
+                      <option value="60">1 hora</option>
+                      <option value="120">2 horas</option>
+                      <option value="240">4 horas</option>
+                      <option value="720">12 horas</option>
+                      <option value="1440">1 dia</option>
+                      <option value="2880">2 dias</option>
+                    </select>
+                  </label>
+                  <label style={{ fontSize: '13px', fontWeight: 'bold', color: '#334155' }}>Agenda aberta para
+                    <select value={regrasLink.dias} onChange={e => setRegrasLink(r => ({ ...r, dias: e.target.value }))} style={{ ...inputStyle, marginTop: '4px' }}>
+                      {[7, 15, 30, 60, 90, 180].map(d => <option key={d} value={String(d)}>Próximos {d} dias</option>)}
+                    </select>
+                  </label>
+                  <label style={{ fontSize: '13px', fontWeight: 'bold', color: '#334155' }}>Horários a cada
+                    <select value={regrasLink.intervalo} onChange={e => setRegrasLink(r => ({ ...r, intervalo: e.target.value }))} style={{ ...inputStyle, marginTop: '4px' }}>
+                      {[10, 15, 20, 30, 60].map(m => <option key={m} value={String(m)}>{m} minutos</option>)}
+                    </select>
+                  </label>
+                  <label style={{ fontSize: '13px', fontWeight: 'bold', color: '#334155' }}>Cliente cancela ou remarca pelo link
+                    <select value={regrasLink.cancelar} onChange={e => setRegrasLink(r => ({ ...r, cancelar: e.target.value }))} style={{ ...inputStyle, marginTop: '4px' }}>
+                      <option value="nao">Não permitir (só comigo)</option>
+                      <option value="0">Até o horário</option>
+                      <option value="1">Até 1 hora antes</option>
+                      <option value="2">Até 2 horas antes</option>
+                      <option value="6">Até 6 horas antes</option>
+                      <option value="12">Até 12 horas antes</option>
+                      <option value="24">Até 1 dia antes</option>
+                      <option value="48">Até 2 dias antes</option>
+                    </select>
+                  </label>
+                </div>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: 'bold', color: '#334155', marginTop: '10px' }}>Recado antes de confirmar (opcional)
+                  <textarea value={regrasLink.politica} maxLength={600} rows={3} onChange={e => setRegrasLink(r => ({ ...r, politica: e.target.value }))} placeholder="Ex.: Tolerância de 10 minutos. Atrasos maiores podem precisar remarcar." style={{ ...inputStyle, marginTop: '4px', resize: 'vertical', fontFamily: 'inherit' }} />
+                </label>
+                <button type="button" onClick={salvarRegrasLink} disabled={salvandoRegras} style={{ marginTop: '10px', padding: '12px 16px', background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', opacity: salvandoRegras ? 0.7 : 1 }}>
+                  {salvandoRegras ? 'Salvando...' : 'Salvar regras do link'}
+                </button>
+              </div>
+            )}
         </div>
 
         {/* BLOQUEIOS PONTUAIS */}

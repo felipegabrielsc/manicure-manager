@@ -56,3 +56,7 @@ Mudar status ou `payment_method` altera caixa, comissão, fidelidade e fila. Mud
 ## Multissegmento e auditoria (045–049)
 
 Horário com vários serviços mostra os nomes juntos ("Corte + Escova"). Reabrir um concluído pede confirmação e desconta a fidelidade. Retorno pode ser marcado em 15, 21, 30, 45 ou 60 dias. O cartão enviado à cliente usa o link `/resumo/<token>` (045); sem o token, o botão não manda link.
+
+## Mudanças da cliente pelo link (050)
+
+Cancelamento pela cliente chega com motivo "Cancelado pela cliente: …". Remarcação pela cliente volta o horário para `PENDENTE` (salvo confirmação automática) e conta em `appointments.client_changes`.

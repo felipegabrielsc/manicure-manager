@@ -224,3 +224,10 @@ O arquivo avisa para rodar depois de backup. `EXPLAIN` em produção não foi ex
 - Lista completa de colunas originais de `profiles`, `appointments`, `clients`, `services`, `business_hours` e `transactions`.
 - Quais das 42 migrations estão de fato em `schema_migrations`, em especial as duas `029`, a `040` e a `041`.
 - Se a policy `"blocked_slots_public_read"` da `001` (`USING (true)`) ainda existe. Nenhuma migration posterior dá `DROP` nela. Ver [Problemas conhecidos](11-problemas-conhecidos.md).
+
+## Migration 050 (agendamento online v2)
+
+- `profiles`: `booking_min_notice_minutes` int padrão 60, `booking_max_days` int padrão 60, `booking_slot_step` smallint padrão 30, `client_cancel_min_hours` int padrão 2 (nulo = cliente não muda), `booking_policy` text.
+- `appointments.client_changes` smallint padrão 0.
+- Funções novas: `get_ocupacao_publica`, `cancelar_pelo_cliente`, `remarcar_pelo_cliente` (anon), `_cliente_nao_pode_mudar` (interna, sem grant).
+- Recriadas: `_conflito_agenda` (conta `CONCLUIDO`), `get_agenda_publica`, `marcar_horario_site` (antecedência, dias abertos, devolve `public_token`), `get_resumo_publico`, `get_perfil_publico` (esconde serviço inativo, devolve `price_max`).

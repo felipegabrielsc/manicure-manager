@@ -40,9 +40,10 @@ describe('resumoServicos', () => {
 
 describe('formatação', () => {
   it('preço "a partir de"', () => {
-    expect(formatarPrecoServico({ default_price: 80, price_max: 150 })).toBe('a partir de R$ 80.00')
-    expect(formatarPrecoServico({ default_price: 80 })).toBe('R$ 80.00')
-    expect(formatarPrecoServico({ default_price: null })).toBe('R$ 0.00')
+    expect(formatarPrecoServico({ default_price: 80, price_max: 150 })).toBe('a partir de R$ 80,00')
+    expect(formatarPrecoServico({ default_price: 80 })).toBe('R$ 80,00')
+    expect(formatarPrecoServico({ default_price: null })).toBe('R$ 0,00')
+    expect(formatarPrecoServico({ default_price: 1200.5 })).toBe('R$ 1.200,50')
   })
   it('duração legível', () => {
     expect(formatarDuracao(45)).toBe('45 min')

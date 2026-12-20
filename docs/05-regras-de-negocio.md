@@ -23,7 +23,7 @@ Datas de caixa e competência usam o dia civil em `America/Sao_Paulo` (`civilDat
 
 1. Nome: horário ocupado.
 2. Objetivo: impedir que a mesma profissional tenha dois atendimentos no mesmo intervalo.
-3. Condições: status `AGENDADO`, `PENDENTE` ou `CONCLUIDO`. Falta e cancelamento não ocupam.
+3. Condições: status `AGENDADO`, `PENDENTE` ou `CONCLUIDO`. Falta e cancelamento não ocupam. Desde a `050` o SQL (`_conflito_agenda`, `get_agenda_publica`, `get_ocupacao_publica`) também conta `CONCLUIDO`, como a tela já fazia.
 4. Dados: início, `appointments.duration_minutes` (045; antes vinha só do serviço, padrão 60), pausa (`pause_start_minutes`, `pause_minutes`, 047), expediente, almoço, `blocked_slots` com `staff_id` opcional (047), `staff_id` do horário.
 5. Arquivos: `src/utils/scheduling.js` (`occupiedRanges`, `appointmentDuration`, `staffWorksOn`, `staffSlotsConflict`), SQL `_conflito_agenda`, `_faixa_ocupada`, `_fora_do_expediente` e `validar_horario_agendamento` na `048`.
 6. Comportamento (JS e SQL iguais): dois horários com profissionais diferentes não conflitam. Se um dos dois não tem profissional, conflita com todos. Bloqueio sem profissional fecha o salão; bloqueio com profissional fecha só a agenda dela. Com pausa, o meio do atendimento fica livre (ex.: coloração agindo) e outro horário cabe ali. "Qualquer profissional" aceita o horário se pelo menos uma profissional ativa, que aceita online e trabalha no dia (`work_days`), estiver livre.
@@ -49,14 +49,29 @@ Datas de caixa e competência usam o dia civil em `America/Sao_Paulo` (`civilDat
 
 1. Nome: pedir horário no link.
 2. Objetivo: a cliente criar um `PENDENTE` ou, se `auto_confirm_public`, um confirmado.
-3. Condições: `profiles.booking_active` diferente de falso. Nome, WhatsApp, até 5 serviços (total até 720 min) e hora futura. `limite_pedido_publico` aceita o telefone.
-4. Dados: RPC `marcar_horario_site` na `048` (`p_staff` e `p_servicos` opcionais). Lock `pg_advisory_xact_lock(hashtext(salão))`. Itens em `appointment_services`.
-5. Arquivos: `src/pages/AgendamentoPublico.jsx`, migrations `036` e `048`.
+3. Condições: `profiles.booking_active` diferente de falso. Nome, WhatsApp, até 5 serviços (total até 720 min). A hora respeita a antecedência mínima (`booking_min_notice_minutes`, padrão 60) e fica dentro dos dias abertos (`booking_max_days`, padrão 60). `limite_pedido_publico` aceita o telefone.
+4. Dados: RPC `marcar_horario_site` na `050` (`p_staff` e `p_servicos` opcionais; devolve `public_token`). Lock `pg_advisory_xact_lock(hashtext(salão))`. Itens em `appointment_services`.
+5. Arquivos: `src/pages/AgendamentoPublico.jsx`, `src/utils/publicBooking.js`, `src/components/booking/`, migrations `048` e `050`.
 6. Comportamento: a cliente escolhe a profissional ou "Qualquer profissional". No segundo caso o servidor escolhe a livre com menos horários no dia. Vários serviços viram um horário só: duração somada, preço somado em `agreed_price`, `service_id` = primeiro serviço, nomes em `appointment_services`. Serviço com `price_max` aparece como "a partir de". Erro interno devolve mensagem genérica e vai para o log do Postgres.
 7. Exceção: sem a `048`, o front tenta a assinatura antiga (um serviço, sem profissional).
 8. Dependências: serviços, equipe, expediente, cupom, sinal PIX da `039`.
 9. Testes: não há teste de integração da RPC.
 10. Risco: aplicar só o front ou só o SQL quebra o link.
+
+### Regras do link (050)
+
+1. Nome: regras que o salão define em Configurações → Regras do link.
+2. Campos em `profiles`: `booking_min_notice_minutes` (0–10080), `booking_max_days` (1–365), `booking_slot_step` (10, 15, 20, 30 ou 60 min entre horários oferecidos), `client_cancel_min_hours` (0–168; nulo = a cliente não muda pelo link) e `booking_policy` (recado até 600 caracteres, mostrado antes de confirmar).
+3. Quem aplica: a tela (`horariosLivres`) só oferece o que passa; o servidor (`marcar_horario_site`, `remarcar_pelo_cliente`) recusa o resto. O assistente do WhatsApp aplica antecedência e dias abertos em marcação nova.
+4. Risco: os padrões (60 min de antecedência, 2 h para a cliente mudar) mudam o comportamento de salões que já existiam. Avisar antes do deploy.
+
+### Cliente cancela ou remarca pelo link (050)
+
+1. Entrada: `/resumo/<public_token>` ("Meu horário"), sem conta. O link aparece na tela de sucesso e é acrescentado pelo `notification-dispatch` nas mensagens de horário quando `PUBLIC_APP_URL` está definido.
+2. Condições (`_cliente_nao_pode_mudar`): status `PENDENTE` ou `AGENDADO`; `client_cancel_min_hours` não nulo; agora antes de `início − client_cancel_min_hours`; remarcação com `client_changes < 3`. Cancelar ignora o limite de 3.
+3. Cancelar: `cancelar_pelo_cliente` grava `CANCELADO`, motivo "Cancelado pela cliente: …" e soma 1 em `client_changes`.
+4. Remarcar: `remarcar_pelo_cliente` trava o salão, revalida antecedência, dias abertos, expediente e conflito. Mantém a profissional se ela trabalha no dia; senão escolhe outra livre. Volta para `PENDENTE`, a não ser que já estivesse `AGENDADO` com `auto_confirm_public`.
+5. Testes: `publicBooking.test.js` (tela) e o roteiro SQL rodado em PGlite antes do PR (não versionado).
 
 ### Sinal PIX
 

@@ -71,3 +71,22 @@ export function webhookSecretDistinct(secret, { cronSecret = '', mpToken = '' } 
   if (mpToken && secret === mpToken) return false
   return true
 }
+
+// Mensagens de um horário que levam o link "Meu horário" (050): a cliente vê,
+// põe na agenda, cancela ou remarca sem conta.
+export const TIPOS_COM_LINK_DO_HORARIO = [
+  'appointment_created',
+  'appointment_confirmed',
+  'appointment_rescheduled',
+  'appointment_reminder_24h',
+  'appointment_reminder_2h',
+]
+
+export function comLinkDoHorario(text, { type, token, baseUrl } = {}) {
+  const base = String(baseUrl || '').trim().replace(/\/+$/, '')
+  const corpo = String(text || '')
+  if (!corpo || !token || !/^https?:\/\//i.test(base)) return corpo
+  if (!TIPOS_COM_LINK_DO_HORARIO.includes(type)) return corpo
+  if (corpo.includes('/resumo/')) return corpo
+  return `${corpo}\n\nVer, remarcar ou cancelar: ${base}/resumo/${token}`
+}

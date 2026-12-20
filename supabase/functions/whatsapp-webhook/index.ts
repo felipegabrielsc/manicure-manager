@@ -57,7 +57,7 @@ async function deliverReply(admin: ReturnType<typeof createClient>, workspaceId:
 async function assist(admin: ReturnType<typeof createClient>, workspaceId: string, sessionId: string, phone: string, body: string, messageId: string) {
   const { data: profile, error: profileError } = await admin
     .from('profiles')
-    .select('ai_enabled, business_name, address')
+    .select('ai_enabled, business_name, address, booking_min_notice_minutes, booking_max_days')
     .eq('id', workspaceId)
     .maybeSingle()
   if (profileError || !assistantEnabled(profile)) return
