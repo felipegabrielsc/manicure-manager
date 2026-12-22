@@ -81,6 +81,9 @@ supabase secrets set VAPID_SUBJECT=mailto:...
 supabase secrets set WA_AKG_URL=...
 supabase secrets set WA_AKG_API_KEY=...
 supabase secrets set WHATSAPP_WEBHOOK_SECRET=...
+supabase secrets set PUBLIC_APP_URL=...
+supabase secrets set RESEND_API_KEY=...
+supabase secrets set EMAIL_FROM=avisos@seu-dominio
 ```
 
 Publicar a Vercel não publica função. `verify_jwt` está em `supabase/config.toml`.
@@ -129,3 +132,14 @@ Não misture a anon key de produção no `.env` da máquina se o teste grava cli
 ## Link "Meu horário" nas mensagens
 
 Defina o secret `PUBLIC_APP_URL` nas edge functions (mesmo valor de `VITE_PUBLIC_APP_URL`) para o `notification-dispatch` acrescentar o link de gerenciar o horário. Sem ele, as mensagens saem como antes.
+
+## Publicar a 051
+
+Faça nesta ordem. Os passos 1 a 3 não mudam nada para quem usa.
+
+1. Auth → SMTP: configure um provedor próprio (pode ser o Resend).
+2. Auth → Email Templates: cole `supabase/templates/confirmation.html` em **Confirm signup** e `magic_link.html` em **Magic Link**. Os dois precisam de `{{ .Token }}`.
+3. Auth → Providers → Email: ligue **Confirm email**. Em URL Configuration, libere `/login`. Defina os secrets acima.
+4. Rode a `051`.
+5. Publique `whatsapp-webhook` (passou a marcar com service role) e `notification-dispatch`.
+6. Publique o site logo em seguida: com a `051` aplicada, o site antigo não consegue marcar horário.

@@ -12,6 +12,8 @@ import { startTour } from '../utils/tour'
 import { useSessionProfile } from '../context/SessionProfile'
 import { workspaceId } from '../utils/workspace'
 import { enqueueMany } from '../application/notificationService'
+import { precisaAtualizar } from '../utils/precisaAtualizar'
+import Ajuda from '../components/Ajuda'
 import {
   avisoDoSegmento,
   carteiraDaCliente,
@@ -214,7 +216,7 @@ export default function Clientes() {
         ? await supabase.from('clients').update(semBot).eq('id', idEdicao)
         : await supabase.from('clients').insert(semBot)
       if (!retry.error) {
-        toast.success(mensagensBot ? 'Cliente salva!' : 'Cliente salva. Para desligar o bot, rode o SQL 042 no Supabase.')
+        toast.success(mensagensBot ? 'Cliente salva!' : 'Cliente salva. A opção de mensagens automáticas ainda não foi ativada no sistema.')
         setModalAberto(false)
         limparForm()
         carregarDados()
@@ -225,7 +227,7 @@ export default function Clientes() {
 
     if (error) {
       const m = error.message || ''
-      toast.error(m.includes('birthday') ? 'Rode o SQL 033 no Supabase (aniversário).' : m.includes('package_') ? 'Rode o SQL 028 no Supabase (pacote de visitas).' : m.includes('monthly_') ? 'Rode o SQL 007 no Supabase (vencimento da mensalidade).' : (m || 'Erro ao salvar'))
+      toast.error(m.includes('birthday') ? precisaAtualizar('033') : m.includes('package_') ? precisaAtualizar('028') : m.includes('monthly_') ? precisaAtualizar('007') : (m || 'Erro ao salvar'))
     }
     else {
         toast.success('Cliente salva!')
@@ -313,7 +315,7 @@ export default function Clientes() {
   const contagemSegmento = Object.fromEntries(SEGMENTOS.map(s => [s.id, comSegmentos.filter(c => c.segmentos.includes(s.id)).length]))
 
   async function salvarVipMin() {
-    if (!vipOk) return toast.error('Rode o SQL 033 no Supabase para configurar o VIP.')
+    if (!vipOk) return toast.error(precisaAtualizar('033'))
     const user = (await supabase.auth.getUser()).data.user
     const amount = Number(String(vipMin).replace(',', '.'))
     if (!Number.isFinite(amount) || amount < 0) return toast.error('Informe um valor mínimo.')
@@ -322,7 +324,7 @@ export default function Clientes() {
       vip_min_amount: amount,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'user_id' })
-    if (error) toast.error(error.message?.includes('vip_min_amount') ? 'Rode o SQL 033 no Supabase (mínimo VIP).' : (error.message || 'Erro ao salvar'))
+    if (error) toast.error(error.message?.includes('vip_min_amount') ? precisaAtualizar('033') : (error.message || 'Erro ao salvar'))
     else toast.success('Mínimo VIP salvo')
   }
 
@@ -335,7 +337,7 @@ export default function Clientes() {
       inactive_days: dias,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'user_id' })
-    if (error?.message?.includes('inactive_days')) toast.error('Rode o SQL 039 no Supabase (inativas).')
+    if (error?.message?.includes('inactive_days')) toast.error(precisaAtualizar('039'))
     else if (error) toast.error(error.message || 'Não salvou a janela')
   }
 
@@ -354,7 +356,7 @@ export default function Clientes() {
     setAvisando(false)
     if (!queued.ok) {
       const m = queued.error || ''
-      toast.error(m.includes('notifications') || m.includes('schema') ? 'Rode o SQL 030 no Supabase para criar a fila.' : (m || 'Não entrou na fila'))
+      toast.error(m.includes('notifications') || m.includes('schema') ? precisaAtualizar('030') : (m || 'Não entrou na fila'))
       return
     }
     toast.success(`${rows.length} aviso(s) na fila, ainda sem enviar.`)
@@ -507,6 +509,7 @@ export default function Clientes() {
                 inputMode="decimal"
                 style={{ width: '90px', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0' }}
               />
+              <Ajuda style={{ margin: 0 }}>Total já gasto para entrar no filtro VIP.</Ajuda>
             </div>
             </>}
             {segmentoAtivo && (
@@ -627,6 +630,7 @@ export default function Clientes() {
                            <button type="button" onClick={() => setTipoCliente('AVULSO')} style={tipoCliente === 'AVULSO' ? btnChipOn : btnChipOff}>Avulsa</button>
                            <button type="button" onClick={() => setTipoCliente('MENSALISTA')} style={tipoCliente === 'MENSALISTA' ? btnChipOn : btnChipOff}>Mensalista</button>
                          </div>
+                         <Ajuda>Avulsa paga a cada atendimento. Mensalista paga um valor por mês, cobrado no Financeiro.</Ajuda>
                      </div>
                      {tipoCliente === 'MENSALISTA' && (
                        <>
@@ -665,6 +669,7 @@ export default function Clientes() {
                            </button>
                          ))}
                        </div>
+                       <Ajuda>Para quem já pagou várias visitas de uma vez. Cada atendimento concluído desconta uma.</Ajuda>
                      </div>
                      {tipoCliente !== 'MENSALISTA' && <div style={{marginBottom:'8px'}} />}
                      <button type="submit" style={btnStyle}>Salvar</button>

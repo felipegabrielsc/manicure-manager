@@ -1,9 +1,9 @@
 // src/pages/ResumoAgendamento.jsx
-// "Meu horário": o link que a cliente recebe. Sem conta: o token aleatório (045)
+// "Meu horário": o link que a cliente recebe. Abre sem login: o token aleatório (045)
 // é a chave. Mostra o horário, põe na agenda do celular e, dentro do prazo do
 // salão (050), deixa cancelar ou remarcar.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import toast, { Toaster } from 'react-hot-toast'
 import { Calendar, CalendarClock, CheckCircle2, Clock, Download, MapPin, MessageCircle, Sparkles, User, XCircle } from 'lucide-react'
 import { supabase } from '../supabaseClient'
@@ -17,6 +17,7 @@ import {
 import DayStrip from '../components/booking/DayStrip'
 import SlotPicker from '../components/booking/SlotPicker'
 import { useDisponibilidade } from '../components/booking/useDisponibilidade'
+import { useMarca } from '../components/site/useMarca'
 import '../components/booking/booking.css'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -83,6 +84,8 @@ export default function ResumoAgendamento() {
     buscarResumo(token).then(resumo => { if (vivo) aplicarResumo(resumo) })
     return () => { vivo = false }
   }, [token, aplicarResumo])
+
+  const cores = useMarca(ag?.salon_id)
 
   useEffect(() => {
     document.title = ag?.business_name ? `Meu horário · ${ag.business_name}` : 'Meu horário'
@@ -186,7 +189,7 @@ export default function ResumoAgendamento() {
     : null
 
   return (
-    <div className="bk" style={{ paddingBottom: 32 }}>
+    <div className="bk" style={{ ...cores, paddingBottom: 32 }}>
       <Toaster position="top-center" />
       <header className="bk-head">
         <div className="bk-wrap">
@@ -202,7 +205,7 @@ export default function ResumoAgendamento() {
         <div className="bk-hero" style={{ paddingTop: 20 }}>
           <div className="bk-badge" style={{ background: st.fundo }}><st.Icone size={34} color={st.cor} /></div>
           <h2 style={{ color: st.cor }}>{st.titulo}</h2>
-          {ag.status === 'PENDENTE' && <p>O salão vai confirmar pelo WhatsApp.</p>}
+          {ag.status === 'PENDENTE' && <p>O salão ainda vai confirmar. Avisamos por e-mail e WhatsApp.</p>}
         </div>
 
         <div className="bk-card">
@@ -242,6 +245,11 @@ export default function ResumoAgendamento() {
               <p className="bk-hint" style={{ textAlign: 'center' }}>
                 {ag.can_change ? (textoDoPrazo || textoPrazo(null)) : (ag.change_reason || textoPrazo(null))}
               </p>
+            )}
+            {ag.status !== 'CANCELADO' && (
+              <Link className="bk-link" to={`/minha-conta?horario=${token}`} style={{ textAlign: 'center', textDecoration: 'none' }}>
+                {ag.status === 'CONCLUIDO' ? 'Avaliar este atendimento' : 'Ver todos os meus horários'}
+              </Link>
             )}
             {ag.booking_policy && <div className="bk-note" style={{ marginTop: 4 }}><strong>Política do salão</strong>{'\n'}{ag.booking_policy}</div>}
             {ag.status === 'CANCELADO' && ag.salon_id && (

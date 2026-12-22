@@ -1,0 +1,90 @@
+/* Página pública do salão (sp-*). A mesma folha serve a prévia do editor. */
+.sp { --sp-vh: 100vh; position: relative; isolation: isolate; min-height: var(--sp-vh); background: linear-gradient(180deg, var(--sp-suave), #f8fafc 60%); font-family: var(--sp-fonte); color: #1e293b; padding-bottom: 96px; container-type: inline-size; }
+.sp h1, .sp h2, .sp p { margin: 0; }
+.sp-fundo { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.sp-fundo > .sp-anim { position: sticky; top: 0; height: var(--sp-vh); max-height: 100%; }
+
+.sp-capa { position: relative; overflow: hidden; color: #fff; background: linear-gradient(135deg, var(--sp-cor), var(--sp-cor2)); text-align: center; padding: 44px 20px 64px; }
+.sp-capa .sp-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sp-capa.cheia .sp-foto + .sp-veu { position: absolute; inset: 0; background: linear-gradient(180deg, rgb(15 23 42 / .45), color-mix(in srgb, var(--sp-cor2) 82%, transparent)); }
+.sp-capa .sp-anim { position: absolute; inset: 0; }
+.sp-capa-txt { position: relative; max-width: 620px; margin: 0 auto; }
+.sp-capa h1 { font-size: clamp(26px, 6cqi, 42px); line-height: 1.15; overflow-wrap: anywhere; }
+.sp-frase { margin-top: 8px !important; font-size: 16px; opacity: .95; }
+.sp-logo { width: 88px; height: 88px; margin: 0 auto 14px; border-radius: 50%; overflow: hidden; border: 3px solid rgb(255 255 255 / .7); background: rgb(255 255 255 / .18); display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 800; }
+.sp-logo img { width: 100%; height: 100%; object-fit: cover; }
+.sp-nota { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 5px 12px; border-radius: 999px; background: rgb(15 23 42 / .35); font-size: 14px; font-weight: 600; }
+.sp-capa.simples { background: #fff; color: #0f172a; border-bottom: 1px solid #e2e8f0; }
+.sp-capa.simples .sp-logo { width: 128px; height: 128px; background: var(--sp-suave); border-color: var(--sp-cor); color: var(--sp-cor); }
+.sp-capa.simples .sp-nota { background: var(--sp-suave); color: var(--sp-cor); }
+.sp-capa.dividida { padding: 0; }
+.sp-capa.dividida .sp-foto { position: relative; display: block; height: 200px; }
+.sp-capa.dividida .sp-capa-txt { padding: 28px 20px 56px; }
+@container (min-width: 720px) {
+  .sp-capa.dividida { display: grid; grid-template-columns: 1fr 1fr; align-items: center; text-align: left; }
+  .sp-capa.dividida .sp-foto { height: 100%; min-height: 340px; order: 2; }
+  .sp-capa.dividida .sp-capa-txt { padding: 40px; }
+  .sp-capa.dividida .sp-logo { margin-left: 0; }
+}
+
+.sp-corpo { max-width: 820px; margin: -32px auto 0; padding: 0 16px; display: grid; gap: 16px; position: relative; }
+.sp-corpo > * { min-width: 0; }
+.sp-card { background: #fff; border-radius: 18px; padding: 18px; box-shadow: 0 6px 24px rgb(15 23 42 / .07); }
+.sp-card h2 { font-size: 19px; margin-bottom: 14px; }
+.sp-cta { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 16px; border-radius: 14px; background: var(--sp-cor); color: #fff; text-decoration: none; font-weight: 700; font-size: 16px; }
+.sp-cta.zap { background: #15803d; }
+.sp-fixo { position: sticky; bottom: 12px; z-index: 5; max-width: 420px; margin: 16px auto 0; padding: 0 16px; }
+.sp-fixo .sp-cta { box-shadow: 0 8px 24px rgb(15 23 42 / .28); }
+
+.sp-galeria { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+.sp-galeria.mosaico { grid-auto-flow: dense; }
+.sp-galeria.mosaico > :first-child { grid-column: span 2; grid-row: span 2; }
+.sp-galeria.carrossel { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+.sp-galeria.carrossel > * { flex: 0 0 min(72%, 260px); scroll-snap-align: start; }
+.sp-item { position: relative; border: none; padding: 0; background: #f1f5f9; border-radius: 14px; overflow: hidden; cursor: pointer; aspect-ratio: 1; font: inherit; }
+.sp-item:focus-visible { outline: 3px solid var(--sp-cor); outline-offset: 2px; }
+.sp-item img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s; }
+.sp-item:hover img { transform: scale(1.04); }
+.sp-item .par { display: grid; grid-template-columns: 1fr 1fr; height: 100%; gap: 2px; }
+.sp-leg { position: absolute; inset: auto 0 0 0; padding: 18px 10px 8px; color: #fff; font-size: 13px; text-align: left; background: linear-gradient(transparent, rgb(15 23 42 / .75)); }
+.sp-zoom { border: none; border-radius: 16px; padding: 0; max-width: min(94vw, 900px); background: #0f172a; color: #fff; }
+.sp-zoom::backdrop { background: rgb(15 23 42 / .8); }
+.sp-zoom img { display: block; max-width: 100%; max-height: 76vh; margin: 0 auto; object-fit: contain; }
+.sp-zoom .par { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.sp-zoom footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; font-size: 14px; }
+.sp-zoom footer button { border: 1px solid rgb(255 255 255 / .4); background: none; color: #fff; border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+
+.sp-serv { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #f1f5f9; }
+.sp-serv:first-of-type { border-top: none; padding-top: 0; }
+.sp-serv small { display: block; color: #64748b; margin-top: 2px; }
+.sp-serv b { white-space: nowrap; color: var(--sp-cor); }
+.sp-avs { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.sp-av { background: #f8fafc; border-radius: 14px; padding: 14px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.sp-av small { color: #64748b; }
+.sp-av .resp { margin-top: 10px !important; padding-left: 10px; border-left: 3px solid var(--sp-cor); color: #475569; }
+.sp-linha { display: flex; gap: 10px; align-items: flex-start; color: #475569; text-decoration: none; font-size: 15px; }
+.sp-linha + .sp-linha { margin-top: 12px; }
+.sp-linha svg { flex-shrink: 0; color: var(--sp-cor); }
+
+/* Fundo animado: só transform e opacity, para não pesar no celular. */
+.sp-anim { overflow: hidden; pointer-events: none; --c: var(--sp-cor); --o: .16; }
+.sp-anim.claro { --c: #fff; --o: .3; }
+.sp-capa.simples .sp-anim.claro { --c: var(--sp-cor); --o: .16; }
+.sp-anim.sp-i-media { --o: .24; } .sp-anim.sp-i-forte { --o: .34; }
+.sp-anim.claro.sp-i-media { --o: .42; } .sp-anim.claro.sp-i-forte { --o: .56; }
+.sp-anim i { position: absolute; left: var(--x); opacity: var(--o); animation: var(--d) linear var(--a) infinite; }
+.sp-bolhas i { bottom: -60px; width: calc(var(--t) * 1.8); aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 35%, transparent); animation-name: sp-sobe; }
+.sp-brilhos i { top: var(--y); width: var(--t); aspect-ratio: 1; background: var(--c); clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); animation-name: sp-pisca; animation-timing-function: ease-in-out; }
+.sp-petalas i { top: -40px; width: var(--t); aspect-ratio: 1.5; background: var(--c); border-radius: 100% 0; animation-name: sp-cai; }
+.sp-aurora i { left: calc(var(--n) * 30% - 20%); top: calc(var(--n) * 18% - 10%); width: 70%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, var(--c), transparent 65%); animation-name: sp-vaga; animation-duration: calc(var(--d) * 1.8); animation-direction: alternate; animation-timing-function: ease-in-out; }
+.sp-ondas i { left: -50%; bottom: calc(var(--n) * 22px - 110px); width: 200%; height: 170px; border-radius: 45% 55% 0 0 / 70% 60% 0 0; background: var(--c); animation-name: sp-onda; animation-direction: alternate; animation-timing-function: ease-in-out; }
+@keyframes sp-sobe { to { transform: translate(24px, calc(-1 * var(--sp-vh, 100vh) - 100px)); } }
+@keyframes sp-cai { to { transform: translate(60px, calc(var(--sp-vh, 100vh) + 80px)) rotate(540deg); } }
+@keyframes sp-pisca { 0%, 100% { transform: scale(.2) rotate(0); opacity: 0; } 50% { transform: scale(1) rotate(45deg); opacity: calc(var(--o) * 1.6); } }
+@keyframes sp-vaga { to { transform: translate(18%, 14%) scale(1.25); } }
+@keyframes sp-onda { from { transform: translateX(-12%) rotate(-1.5deg); } to { transform: translateX(12%) rotate(1.5deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .sp-anim i { animation: none !important; }
+  .sp-bolhas i, .sp-petalas i { top: var(--y); bottom: auto; }
+  .sp-item img { transition: none; }
+}

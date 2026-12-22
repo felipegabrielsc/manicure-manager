@@ -231,3 +231,14 @@ O arquivo avisa para rodar depois de backup. `EXPLAIN` em produção não foi ex
 - `appointments.client_changes` smallint padrão 0.
 - Funções novas: `get_ocupacao_publica`, `cancelar_pelo_cliente`, `remarcar_pelo_cliente` (anon), `_cliente_nao_pode_mudar` (interna, sem grant).
 - Recriadas: `_conflito_agenda` (conta `CONCLUIDO`), `get_agenda_publica`, `marcar_horario_site` (antecedência, dias abertos, devolve `public_token`), `get_resumo_publico`, `get_perfil_publico` (esconde serviço inativo, devolve `price_max`).
+
+## Migration 051 (conta da cliente, e-mail, avaliações, site e auditoria)
+
+- `client_accounts` (nome e telefone de quem tem conta) e `appointments.client_user_id`. RPCs: `salvar_conta_cliente`, `excluir_minha_conta`, `meus_horarios`, `vincular_horario`.
+- `marcar_horario_site` exige `auth.users.email_confirmed_at` (`code: 'conta'`), menos para `service_role`. `solicitar_horario_publico` e `pedir_horario` deixaram de ser executáveis pelo browser.
+- `consumir_convite` e `consumir_convite_staff` exigem e-mail confirmado (`code: 'confirmar_email'`). Perfil criado sem convite nasce bloqueado.
+- `trg_appointment_zz_email` enfileira `notifications` com `channel = 'email'`. O endereço não vai no payload.
+- `salon_reviews`: só pelas RPCs `avaliar_atendimento` (cliente) e `moderar_avaliacao` (dona). Oculta continua na média.
+- `profiles.site_config` (até 8 KB), `portfolio_photos.caption` e `position`. `get_marca_publica` e `get_perfil_publico` filtram pelo recurso `Site personalizado` do plano.
+- `financial_audit_log.actor_kind` e triggers em agenda, serviços, equipe e lançamentos manuais. Leitura por `listar_auditoria`, só a dona.
+- GUC `app.rpc_publica`: ligado dentro das RPCs públicas para o trigger de workspace manter a linha no salão quando quem chama está logada.

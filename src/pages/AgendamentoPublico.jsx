@@ -2,7 +2,7 @@
 // Agendamento sem conta, em etapas curtas: serviço → profissional → horário → dados → revisão.
 // O "ticket" no rodapé vai se preenchendo a cada escolha.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import toast, { Toaster } from 'react-hot-toast'
 import {
   ArrowLeft, Calendar, Check, CheckCircle2, ChevronRight, Clock, Download, Lock,
@@ -22,6 +22,9 @@ import {
 import DayStrip from '../components/booking/DayStrip'
 import SlotPicker from '../components/booking/SlotPicker'
 import { useDisponibilidade } from '../components/booking/useDisponibilidade'
+import CodigoEmail from '../components/conta/CodigoEmail'
+import { conferirCodigo, emailValido, enviarCodigo, mensagemAuth, sugestaoEmail } from '../utils/conta'
+import { useMarca } from '../components/site/useMarca'
 import '../components/booking/booking.css'
 
 const MAX_SERVICOS = 5
@@ -69,6 +72,14 @@ export default function AgendamentoPublico() {
 
   const [nome, setNome] = useState('')
   const [phone, setPhone] = useState('')
+  // Conta com e-mail confirmado: obrigatória para marcar (051).
+  const [conta, setConta] = useState(null)
+  const [email, setEmail] = useState('')
+  const [codigo, setCodigo] = useState('')
+  const [pedindoCodigo, setPedindoCodigo] = useState(false)
+  const [erroConta, setErroConta] = useState('')
+  const [ocupadoConta, setOcupadoConta] = useState(false)
+  const cores = useMarca(userId)
   const [lembrar, setLembrar] = useState(true)
   const [salva, setSalva] = useState(null)
   const [mostrarCupom, setMostrarCupom] = useState(false)
@@ -139,6 +150,21 @@ export default function AgendamentoPublico() {
     })
     return () => { cancelado = true }
   }, [userId])
+
+  // Quem já entrou neste aparelho não digita tudo de novo.
+  useEffect(() => {
+    let vivo = true
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      const user = session?.user
+      if (!user?.email_confirmed_at || !vivo) return
+      setConta({ id: user.id, email: user.email, cliente: user.user_metadata?.account_type === 'cliente' })
+      const { data } = await supabase.from('client_accounts').select('name, phone').eq('user_id', user.id).maybeSingle()
+      if (!vivo || !data) return
+      setNome(atual => atual || data.name || '')
+      setPhone(atual => atual || mascaraTelefone(data.phone || ''))
+    })
+    return () => { vivo = false }
+  }, [])
 
   useEffect(() => {
     const nomeSalao = perfil?.business_name
@@ -234,6 +260,43 @@ export default function AgendamentoPublico() {
   const nomeValido = nome.trim().length >= 2
   const foneValido = telefoneValido(phone)
 
+  async function pedirCodigo() {
+    setErroConta('')
+    setOcupadoConta(true)
+    const { error } = await enviarCodigo(supabase, email)
+    setOcupadoConta(false)
+    if (error) return setErroConta(mensagemAuth(error))
+    setPedindoCodigo(true)
+  }
+
+  async function validarCodigo() {
+    if (codigo.length < 6) return setErroConta('Digite o código completo.')
+    setErroConta('')
+    setOcupadoConta(true)
+    const { data, error } = await conferirCodigo(supabase, email, codigo)
+    setOcupadoConta(false)
+    if (error) return setErroConta(mensagemAuth(error))
+    setConta({ id: data.user.id, email: data.user.email, cliente: data.user.user_metadata?.account_type === 'cliente' })
+    setPedindoCodigo(false)
+    setCodigo('')
+    avancar()
+  }
+
+  function continuarDados() {
+    setTentouAvancar(true)
+    if (!nomeValido || !foneValido) return
+    if (conta) return avancar()
+    if (!emailValido(email)) return
+    pedirCodigo()
+  }
+
+  async function trocarConta() {
+    if (!conta.cliente && !window.confirm('Você está com a conta do painel do salão neste aparelho. Sair dela para usar outro e-mail?')) return
+    await supabase.auth.signOut({ scope: 'local' })
+    setConta(null)
+    setEmail('')
+  }
+
   async function confirmar() {
     if (!horaSelecionada || !nomeValido || !foneValido || servicosIds.length === 0) return
     setEnviando(true)
@@ -266,6 +329,11 @@ export default function AgendamentoPublico() {
       if (error) console.error(error)
       const motivo = result?.reason || 'Não foi possível agendar agora. Tente de novo em instantes.'
       toast.error(motivo)
+      if (result?.code === 'conta') {
+        setConta(null)
+        irPara('dados')
+        return
+      }
       // Alguém pegou o horário ou ele venceu: volta para escolher outro.
       if (/ocupado|bloqueado|passou|em cima|expediente|almoço|fechado|não atende/i.test(motivo)) {
         setHoraSelecionada('')
@@ -384,7 +452,7 @@ export default function AgendamentoPublico() {
     }))
 
     return (
-      <div className="bk">
+      <div className="bk" style={cores}>
         <Toaster position="top-center" />
         {cabecalho}
         <main className="bk-wrap" style={{ paddingBottom: 24 }}>
@@ -395,8 +463,8 @@ export default function AgendamentoPublico() {
             <h2>{confirmado ? 'Horário confirmado!' : 'Pedido enviado!'}</h2>
             <p>
               {confirmado
-                ? 'Está tudo certo. Te esperamos!'
-                : `${nomeSalao} vai confirmar pelo WhatsApp. Enquanto isso, o horário fica reservado para você.`}
+                ? `Está tudo certo. Enviamos os detalhes para ${conta?.email || 'o seu e-mail'}.`
+                : `${nomeSalao} vai confirmar. Avisamos no seu e-mail${conta?.email ? ` (${conta.email})` : ''}. Enquanto isso, o horário fica reservado para você.`}
             </p>
           </div>
 
@@ -421,6 +489,7 @@ export default function AgendamentoPublico() {
                 Ver ou mudar meu horário <ChevronRight size={18} />
               </a>
             )}
+            <Link className="bk-cta full ghost" to="/minha-conta" style={{ textDecoration: 'none' }}>Todos os meus horários</Link>
             {zap && (
               <a className="bk-cta full green" href={zap} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
                 <MessageCircle size={18} /> Avisar no WhatsApp (opcional)
@@ -450,11 +519,10 @@ export default function AgendamentoPublico() {
     ticket = { titulo: quando || 'Escolha o dia e a hora', sub: [pacote.nomes, profissional?.name].filter(Boolean).join(' · '), acao: 'Continuar', pode: Boolean(horaSelecionada), onClick: avancar }
   } else if (etapa === 'dados') {
     ticket = {
-      titulo: quando || '', sub: pacote.nomes, acao: 'Revisar', pode: true,
-      onClick: () => {
-        setTentouAvancar(true)
-        if (nomeValido && foneValido) avancar()
-      },
+      titulo: quando || '', sub: pacote.nomes,
+      acao: ocupadoConta ? 'Aguarde...' : pedindoCodigo ? 'Confirmar' : 'Continuar',
+      pode: !ocupadoConta && (!pedindoCodigo || codigo.length >= 6),
+      onClick: pedindoCodigo ? validarCodigo : continuarDados,
     }
   } else if (etapa === 'revisao') {
     ticket = { titulo: quando || '', sub: [pacote.nomes, precoTicket].filter(Boolean).join(' · '), acao: enviando ? 'Enviando...' : 'Confirmar', pode: !enviando, onClick: confirmar }
@@ -473,7 +541,7 @@ export default function AgendamentoPublico() {
     : servicos
 
   return (
-    <div className="bk">
+    <div className="bk" style={cores}>
       <Toaster position="top-center" />
       {cabecalho}
 
@@ -607,7 +675,14 @@ export default function AgendamentoPublico() {
         )}
 
         {/* ===== 4. Dados ===== */}
-        {etapa === 'dados' && (
+        {etapa === 'dados' && pedindoCodigo && (
+          <div className="bk-card">
+            <CodigoEmail email={email.trim()} codigo={codigo} onCodigo={v => { setCodigo(v); setErroConta('') }} onEnviar={validarCodigo} onReenviar={pedirCodigo}
+              onTrocar={() => { setPedindoCodigo(false); setCodigo(''); setErroConta('') }} erro={erroConta} ocupado={ocupadoConta} mostrarBotao={false} />
+            <p className="bk-hint" style={{ marginBottom: 0 }}>Na próxima vez, este aparelho já entra direto.</p>
+          </div>
+        )}
+        {etapa === 'dados' && !pedindoCodigo && (
           <form onSubmit={e => { e.preventDefault(); ticket.onClick() }} noValidate>
             <div className="bk-field">
               <label htmlFor="bk-nome">Nome</label>
@@ -619,8 +694,28 @@ export default function AgendamentoPublico() {
               <input id="bk-fone" value={phone} onChange={e => setPhone(mascaraTelefone(e.target.value))} inputMode="tel" autoComplete="tel" placeholder="(00) 00000-0000" />
               {tentouAvancar && !foneValido
                 ? <span className="bk-err">Digite o WhatsApp com DDD.</span>
-                : <span className="bk-hint">A confirmação e o lembrete chegam por aqui. Sem cadastro, sem senha.</span>}
+                : <span className="bk-hint">O salão usa para falar com você e mandar lembretes.</span>}
             </div>
+            {conta ? (
+              <div className="bk-field">
+                <span style={{ fontWeight: 600, fontSize: 14 }}>E-mail confirmado</span>
+                <span style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', wordBreak: 'break-all' }}>
+                  <CheckCircle2 size={18} color="#15803d" /> {conta.email}
+                  <button type="button" className="bk-link" onClick={trocarConta}>Trocar</button>
+                </span>
+              </div>
+            ) : (
+              <div className="bk-field">
+                <label htmlFor="bk-email">E-mail</label>
+                <input id="bk-email" type="email" inputMode="email" value={email} onChange={e => { setEmail(e.target.value); setErroConta('') }} autoComplete="email" placeholder="voce@email.com" />
+                {sugestaoEmail(email) && <button type="button" className="bk-link" style={{ textAlign: 'left', fontSize: 13 }} onClick={() => setEmail(sugestaoEmail(email))}>Quis dizer {sugestaoEmail(email)}?</button>}
+                {erroConta
+                  ? <span className="bk-err" role="alert">{erroConta}</span>
+                  : tentouAvancar && !emailValido(email)
+                    ? <span className="bk-err">Digite um e-mail válido.</span>
+                    : <span className="bk-hint">Mandamos um código para confirmar. Confirmação, mudança e cancelamento chegam por aqui. Sem senha.</span>}
+              </div>
+            )}
             <label className="bk-inline" style={{ marginBottom: 16 }}>
               <input type="checkbox" checked={lembrar} onChange={e => setLembrar(e.target.checked)} />
               Lembrar meus dados neste aparelho
@@ -648,7 +743,7 @@ export default function AgendamentoPublico() {
             <div className="bk-card">
               <div className="bk-row"><Calendar size={18} /><div className="bk-grow"><small>Quando</small><strong>{maiuscula(quando)}</strong></div><button type="button" className="bk-link" onClick={() => irPara('horario')}>Mudar</button></div>
               {temEquipe && <div className="bk-row"><User size={18} /><div className="bk-grow"><small>Com</small><strong>{profissional ? profissional.name : 'Primeira profissional livre'}</strong></div><button type="button" className="bk-link" onClick={() => irPara('profissional')}>Mudar</button></div>}
-              <div className="bk-row"><MessageCircle size={18} /><div className="bk-grow"><small>Seus dados</small><strong>{nome.trim()}</strong> <span style={{ color: '#64748b' }}>· {phone}</span></div><button type="button" className="bk-link" onClick={() => irPara('dados')}>Mudar</button></div>
+              <div className="bk-row"><MessageCircle size={18} /><div className="bk-grow"><small>Seus dados</small><strong>{nome.trim()}</strong> <span style={{ color: '#64748b' }}>· {phone}</span>{conta && <span style={{ display: 'block', color: '#64748b', wordBreak: 'break-all' }}>{conta.email}</span>}</div><button type="button" className="bk-link" onClick={() => irPara('dados')}>Mudar</button></div>
               <div className="bk-row" style={{ display: 'block' }}>
                 {selecionados.map(s => (
                   <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '4px 0' }}>

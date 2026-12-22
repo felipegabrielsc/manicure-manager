@@ -182,7 +182,7 @@ describe('appointmentService', () => {
     })
 
     expect(result.ok).toBe(true)
-    expect(result.avisoFinanceiro).toMatch(/040/)
+    expect(result.avisoFinanceiro).toMatch(/suporte/)
   })
 
   it('reabrir com erro real no revert restaura concluído', async () => {

@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import { useSessionProfile } from '../context/SessionProfile'
 import { workspaceId } from '../utils/workspace'
 import { formatarDuracao, formatarPrecoServico } from '../utils/serviceBundle'
+import { precisaAtualizar } from '../utils/precisaAtualizar'
 
 const DURACOES = [15, 30, 45, 60, 75, 90, 120, 150, 180, 210, 240, 300, 360]
 const RETORNOS = [15, 21, 30, 45, 60, 90]
@@ -108,7 +109,7 @@ export default function Servicos() {
   async function alternarAtivo(s) {
     const ativo = s.active !== false
     const { error } = await supabase.from('services').update({ active: !ativo }).eq('id', s.id)
-    if (error) return toast.error(colunaAusente(error) ? 'Rode a migration 047 no Supabase para ocultar serviços.' : error.message)
+    if (error) return toast.error(colunaAusente(error) ? precisaAtualizar('047') : error.message)
     toast.success(ativo ? 'Serviço oculto no site' : 'Serviço visível no site')
     fetchServicos()
   }
@@ -155,12 +156,12 @@ export default function Servicos() {
 
     let { error } = await salvar({ ...basico, ...novos })
     if (error && colunaAusente(error)) {
-      if (usaNovos) return toast.error('Preço "a partir de", pausa e comissão por serviço precisam da migration 047 no Supabase.')
+      if (usaNovos) return toast.error(precisaAtualizar('047'))
       ;({ error } = await salvar(basico))
     }
 
     if (error) {
-      toast.error(/maintenance_days/i.test(error.message) ? 'Rode o SQL 032 no Supabase (retorno do serviço).' : error.message)
+      toast.error(/maintenance_days/i.test(error.message) ? precisaAtualizar('032') : error.message)
       return
     }
     toast.success(editandoId ? 'Serviço atualizado!' : 'Serviço salvo!')
@@ -220,6 +221,7 @@ export default function Servicos() {
                 {RETORNOS.map(d => <option key={d} value={d}>Avisar a cliente em {d} dias</option>)}
                 {form.manutencao && !RETORNOS.includes(Number(form.manutencao)) && <option value={form.manutencao}>Avisar a cliente em {form.manutencao} dias</option>}
               </select>
+              <small style={hint}>Depois desse prazo, quem fez este serviço recebe um convite para voltar pelo WhatsApp.</small>
             </div>
 
             <button type="button" onClick={() => setAvancado(v => !v)} style={{ background: 'none', border: 'none', color: '#2563eb', textAlign: 'left', padding: 0, cursor: 'pointer', fontWeight: 'bold' }}>
@@ -244,6 +246,7 @@ export default function Servicos() {
                 <div>
                   <label style={lbl}>Comissão deste serviço (%) — opcional</label>
                   <input placeholder="Vazio = usa o % da profissional" value={form.comissao} onChange={campoNumero('comissao')} inputMode="decimal" style={inputStyle} />
+                  <small style={hint}>Parte do valor que fica com quem atendeu. Preenchido aqui, vale no lugar do percentual cadastrado em Equipe.</small>
                 </div>
               </div>
             )}

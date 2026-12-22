@@ -14,7 +14,7 @@ Cadastrar unidades e profissionais, definir comissão e gerar o login da profiss
 
 ## D. Fluxo
 
-Unidade: nome, endereço, botão padrão. Profissional: nome, WhatsApp opcional, comissão em percentual, unidade opcional. O botão Login pede o e-mail do convite e a RPC devolve o token. O cadastro da profissional usa `/cadastro-vip?token=`.
+Unidade: nome, endereço, botão padrão. Profissional: nome, WhatsApp opcional, comissão em percentual, unidade opcional. O botão Convidar copia o link com o token. O cadastro da profissional usa `/cadastro-vip?token=`.
 
 ## E. Banco
 

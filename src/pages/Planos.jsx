@@ -159,7 +159,7 @@ export default function Planos() {
         </div>
 
         {plans.length === 0 && (
-          <p style={{ textAlign: 'center', color: '#94a3b8' }}>Execute as migrations 002 e 028 para carregar os planos.</p>
+          <p style={{ textAlign: 'center', color: '#94a3b8' }}>Não consegui carregar os planos agora. Tente de novo em instantes.</p>
         )}
 
         {!profile?.is_admin && (

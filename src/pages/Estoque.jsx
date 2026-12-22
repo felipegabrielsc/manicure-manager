@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Package, Plus, Trash2, AlertTriangle } from 'lucide-react'
 import toast from 'react-hot-toast'
+import Ajuda from '../components/Ajuda'
 import { useSessionProfile } from '../context/SessionProfile'
 import { workspaceId } from '../utils/workspace'
 
@@ -39,7 +40,7 @@ export default function Estoque() {
       sale_price: precoVenda ? parseFloat(precoVenda.replace(',', '.')) : null,
     })
 
-    if (error) toast.error('Erro ao salvar. Execute a migration 002.')
+    if (error) toast.error('Não consegui salvar o item. Tente de novo.')
     else {
       toast.success('Item adicionado!')
       setNome(''); setQuantidade(''); setMinimo('1'); setPrecoVenda('')
@@ -87,19 +88,20 @@ export default function Estoque() {
 
         <div style={{ background: 'white', padding: '20px', borderRadius: '12px', border: '1px solid #ddd', marginBottom: '20px' }}>
           <h3 style={{ marginTop: 0, color: '#2563eb', display: 'flex', alignItems: 'center', gap: '8px' }}><Plus size={18} /> Novo item</h3>
+          <Ajuda style={{ margin: '0 0 12px' }}>Materiais de uso e produtos para venda. Os botões + e − da lista acertam a quantidade.</Ajuda>
           <form onSubmit={adicionar} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <input placeholder="Nome (ex: Acetona)" value={nome} onChange={e => setNome(e.target.value)} style={inp} />
             <div style={{ display: 'flex', gap: '10px' }}>
               <input placeholder="Quantidade" value={quantidade} onChange={e => setQuantidade(e.target.value)} style={inp} inputMode="decimal" />
               <select value={unidade} onChange={e => setUnidade(e.target.value)} style={inp}>
-                <option value="un">un</option>
+                <option value="un">unidade</option>
                 <option value="ml">ml</option>
-                <option value="g">g</option>
-                <option value="pct">pct</option>
+                <option value="g">gramas</option>
+                <option value="pct">pacote</option>
               </select>
             </div>
-            <input placeholder="Alerta quando abaixo de..." value={minimo} onChange={e => setMinimo(e.target.value)} style={inp} inputMode="decimal" />
-            <input placeholder="Preço de venda (opcional)" value={precoVenda} onChange={e => setPrecoVenda(e.target.value)} style={inp} inputMode="decimal" />
+            <div><input aria-label="Estoque mínimo" placeholder="Avisar quando chegar em..." value={minimo} onChange={e => setMinimo(e.target.value)} style={inp} inputMode="decimal" /><Ajuda>Quando sobrar essa quantidade ou menos, o item aparece como estoque baixo.</Ajuda></div>
+            <div><input aria-label="Preço de venda" placeholder="Preço de venda (opcional)" value={precoVenda} onChange={e => setPrecoVenda(e.target.value)} style={inp} inputMode="decimal" /><Ajuda>Só para o que você vende. Com preço, o item aparece ao lançar uma venda no Financeiro.</Ajuda></div>
             <button type="submit" style={btn}>Adicionar</button>
           </form>
         </div>

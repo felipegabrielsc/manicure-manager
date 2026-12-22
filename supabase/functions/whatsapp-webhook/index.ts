@@ -94,8 +94,9 @@ async function assist(admin: ReturnType<typeof createClient>, workspaceId: strin
   let say = decision.say
   let savedOk = !decision.action
   if (decision.action?.type === 'create_appointment') {
-    const anon = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_ANON_KEY') ?? '')
-    const { data, error } = await anon.rpc('marcar_horario_site', {
+    // Service role: pelo site a marcação exige conta com e-mail confirmado (051);
+    // aqui quem identifica a pessoa é o próprio número do WhatsApp.
+    const { data, error } = await admin.rpc('marcar_horario_site', {
       p_salon: workspaceId,
       p_servico: String(decision.action.serviceId),
       p_quando: decision.action.startTime,

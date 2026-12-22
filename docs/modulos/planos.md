@@ -43,3 +43,7 @@ Botão fica em “Abrindo Mercado Pago...”. Sem a função, o README diz que c
 ## K. Impacto
 
 Incluir um caminho novo em `FEATURE_BY_PATH` sem colocar o nome no plano fecha a tela para todo mundo. Mudar `isSubscriptionUsable` tranca ou abre o salão inteiro.
+
+## Site personalizado (051)
+
+Recurso dos planos Pro e Pro Anual. Todos os planos têm logo, capa, avaliações, 8 fotos e paletas prontas. O Pro libera cor livre, letra, topo, animação, frase, botão, ordem das partes, formato da galeria e 24 fotos (limite de fotos só no front).

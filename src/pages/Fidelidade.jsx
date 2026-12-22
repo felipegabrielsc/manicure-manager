@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Gift, Ticket, Star, Trash2, Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
+import Ajuda from '../components/Ajuda'
 import { useSessionProfile } from '../context/SessionProfile'
 import { workspaceId } from '../utils/workspace'
 
@@ -44,7 +45,7 @@ export default function Fidelidade() {
       active: settings.active === true,
       updated_at: new Date().toISOString(),
     })
-    if (error) toast.error('Erro ao salvar. Execute a migration 002.')
+    if (error) toast.error('Não consegui salvar o programa. Tente de novo.')
     else toast.success('Programa de fidelidade salvo!')
   }
 
@@ -103,6 +104,7 @@ export default function Fidelidade() {
       <div className="page-inner" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <div style={card}>
           <h3 style={{ marginTop: 0, color: '#7c3aed', display: 'flex', alignItems: 'center', gap: '8px' }}><Gift size={20} /> Programa de Fidelidade</h3>
+          <Ajuda style={{ margin: '0 0 12px' }}>Cada atendimento concluído vale uma visita. Ao completar o número abaixo, a cliente ganha o prêmio e você marca o resgate no ranking.</Ajuda>
           <label style={lbl}>Visitas para ganhar prêmio</label>
           <input type="number" value={settings.visits_required} onChange={e => setSettings({ ...settings, visits_required: e.target.value })} style={inp} />
           <label style={lbl}>Descrição do prêmio</label>
@@ -110,12 +112,13 @@ export default function Fidelidade() {
           <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '12px 0', cursor: 'pointer' }}>
             <input type="checkbox" checked={settings.active === true} onChange={e => setSettings({ ...settings, active: e.target.checked })} /> Programa ativo
           </label>
-          <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 13 }}>Desligado até você salvar com esta opção. A visita só conta no plano que inclui fidelidade.</p>
+          <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 13 }}>Com o programa desligado, as visitas não são contadas.</p>
           <button onClick={salvarPrograma} style={btn}>Salvar programa</button>
         </div>
 
         <div style={card}>
           <h3 style={{ marginTop: 0, color: '#2563eb', display: 'flex', alignItems: 'center', gap: '8px' }}><Ticket size={20} /> Novo cupom</h3>
+          <Ajuda style={{ margin: '0 0 12px' }}>Desconto que você aplica ao marcar um horário pela agenda. Entregue o código para quem quiser.</Ajuda>
           <form onSubmit={criarCupom} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <input placeholder="Código (ex: VERAO10)" value={codigo} onChange={e => setCodigo(e.target.value.toUpperCase())} style={inp} />
             <div style={{ display: 'flex', gap: '10px' }}>
@@ -125,7 +128,7 @@ export default function Fidelidade() {
               </select>
               <input placeholder={tipoDesconto === 'percent' ? '10' : '15.00'} value={valorDesconto} onChange={e => setValorDesconto(e.target.value)} style={inp} inputMode="decimal" />
             </div>
-            <input placeholder="Máx. usos (opcional)" value={maxUsos} onChange={e => setMaxUsos(e.target.value)} style={inp} type="number" />
+            <input placeholder="Quantas vezes pode ser usado (vazio = sem limite)" value={maxUsos} onChange={e => setMaxUsos(e.target.value)} style={inp} type="number" />
             <button type="submit" style={btn}><Plus size={16} style={{ verticalAlign: 'middle' }} /> Criar cupom</button>
           </form>
         </div>
@@ -142,7 +145,7 @@ export default function Fidelidade() {
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: '6px' }}>
-                  <button onClick={() => toggleCupom(c.id, c.active)} style={{ ...btnMini, background: c.active ? '#dcfce7' : '#f1f5f9' }}>{c.active ? 'ON' : 'OFF'}</button>
+                  <button onClick={() => toggleCupom(c.id, c.active)} style={{ ...btnMini, background: c.active ? '#dcfce7' : '#f1f5f9' }}>{c.active ? 'Ativo' : 'Pausado'}</button>
                   <button onClick={() => excluirCupom(c.id)} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer' }}><Trash2 size={16} /></button>
                 </div>
               </div>
@@ -151,7 +154,7 @@ export default function Fidelidade() {
         )}
 
         <div style={card}>
-          <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: '8px' }}><Star size={20} color="#f59e0b" /> Ranking fidelidade</h3>
+          <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: '8px' }}><Star size={20} color="#f59e0b" /> Quem está mais perto do prêmio</h3>
           {clientesTop.length === 0 ? <p style={{ color: '#94a3b8' }}>Nenhuma cliente ainda.</p> : clientesTop.map(c => {
             const progresso = Math.min(100, ((c.loyalty_visits || 0) / settings.visits_required) * 100)
             const podeResgatar = (c.loyalty_visits || 0) >= settings.visits_required

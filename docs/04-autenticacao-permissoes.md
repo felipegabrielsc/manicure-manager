@@ -18,7 +18,7 @@ Conta bloqueada (`is_blocked`) mostra `src/pages/Bloqueado.jsx` e não monta as 
 
 Não há cadastro aberto. `/cadastro-vip` sem `token` mostra que o convite é obrigatório (`src/pages/Cadastro.jsx`).
 
-Com token, a página tenta `validar_convite_staff`. Se falhar, tenta `validar_convite`. Os dois preenchem o e-mail quando a RPC devolve. A senha precisa de 6 caracteres. O `signUp` manda `invite_token` no metadata. Staff ainda chama `consumir_convite_staff`. Dona chama `consumir_convite`.
+Com token, a página tenta `validar_convite_staff`. Se falhar, tenta `validar_convite`. Os dois preenchem o e-mail quando a RPC devolve. A senha precisa de 8 caracteres. O `signUp` manda `invite_token` no metadata e a tela pede o código que chega por e-mail. O convite só é usado depois da confirmação, por `consumirConvitePendente` (`src/utils/conta.js`), na própria tela ou no primeiro login em outro aparelho.
 
 Convite de dona nasce no Admin (`criar_convite`). Convite de profissional nasce em Equipe (`criar_convite_staff`). Convite de admin da plataforma nasce com `criar_convite_admin` e é consumido por `ativar_admin_com_convite`. Não é o plano Pro.
 
@@ -106,3 +106,7 @@ SQL Editor e service role não passam por essa troca. Edge Functions que usam se
 | Cupom ativo público | — | a policy `coupons_public_read` é removida na `037` |
 
 A policy vigente no SQL da `013`, não substituída pela `037`, é `profiles_select_own_or_admin`. O `USING` permite a própria linha, admin, `id = my_salon_owner_id()` e `salon_owner_id = auth.uid()`. Com essa policy aplicada, a profissional lê a linha da dona e a dona lê as linhas da equipe. Se a `013` não foi colada no projeto, o `loadProfile` cai no select menor e a profissional fica sem o plano da dona.
+
+## Conta da cliente (051)
+
+Entra com e-mail e código (`signInWithOtp` + `verifyOtp`), sem senha. Nasce com `account_type: 'cliente'` no metadata e nunca ganha `profiles`. `App.jsx` usa `areaDaConta`: com perfil vai ao painel, sem perfil vai a `/minha-conta`. O link `/resumo/:token` continua abrindo sem login. No mesmo navegador só há uma sessão: entrar como cliente tira a sessão do painel.

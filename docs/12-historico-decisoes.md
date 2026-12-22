@@ -114,3 +114,14 @@ Referência: commit `4f7498e`. A justificativa só entra quando o código, o com
 - Decisão: RPC ausente de sync não bloqueia a conclusão, mas devolve `avisoFinanceiro`. Erro real reverte status e pacote.
 - Onde: `src/application/appointmentService.js`.
 - Consequência: `derivarLivro` continua como fallback de leitura; a verdade persistida exige a `040` aplicada.
+
+## Conta obrigatória para marcar, sem senha (051)
+
+- Decisão: marcar pelo site exige e-mail confirmado por código. Substitui o "sem conta" da `050`.
+- Justificativa: pedido do dono do sistema (segurança e avisos por e-mail). Sem senha para não criar mais uma credencial esquecida.
+- Consequência: a agenda pública depende do envio de e-mail do Auth. O WhatsApp e a agenda interna não dependem.
+
+## Site personalizado filtrado no banco (051)
+
+- Decisão: diferente dos outros recursos do Pro, o SQL confere o plano ao ler `site_config`.
+- Justificativa: a página é pública; não há tela logada para esconder. O que foi montado fica guardado se o plano vencer.

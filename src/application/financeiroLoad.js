@@ -19,7 +19,6 @@ export const COLUNAS = {
   cobranca: 'id, user_id, kind, source_key, appointment_id, client_id, staff_id, service_name, description, competence_date, due_date, original_amount, discount_amount, recognizes_revenue, status, cancelled_at, cancelled_manually, visit_count, clients(name, phone), staff_members(name)',
   pagamento: 'id, user_id, charge_id, amount, method, reference, entry_type, reversal_of, received_at, idempotency_key',
   comissao: 'id, user_id, appointment_id, staff_id, staff_name, percent_applied, base_amount, amount_due, status, recognized_at',
-  auditoria: 'id, entity, action, created_at',
   estoque: 'id, name, quantity, unit, sale_price',
   equipe: 'id, name',
 }
@@ -312,7 +311,6 @@ export async function buscarSecundarioFinanceiro(supabase, {
   ]
   if (temTabela) {
     tarefas.push(
-      ler(medidor, 'auditoria', () => supabase.from('financial_audit_log').select(COLUNAS.auditoria).order('created_at', { ascending: false }).limit(12)),
       ler(medidor, 'pagamentos-hoje', () => supabase.from('financial_payments').select(COLUNAS.pagamento).gte('received_at', hojeIni.toISOString()).lte('received_at', hojeFim.toISOString())),
     )
   }
@@ -329,13 +327,12 @@ export async function buscarSecundarioFinanceiro(supabase, {
 
   const blocos = await Promise.all(tarefas)
   const nomes = ['equipe', 'estoque', 'agenda-hoje', 'transacoes-hoje', 'meta']
-  if (temTabela) nomes.push('auditoria', 'pagamentos-hoje')
+  if (temTabela) nomes.push('pagamentos-hoje')
   if (idsClientes.length) nomes.push('clientes-anteriores')
   const porNome = Object.fromEntries(blocos.map((bloco, index) => [nomes[index], bloco]))
 
   if (!porNome.equipe?.ok) erros.equipe = 'Não consegui carregar a equipe.'
   if (!porNome.estoque?.ok) erros.estoque = 'Não consegui carregar o estoque para venda.'
-  if (!porNome.auditoria?.ok && temTabela) erros.auditoria = 'Não consegui carregar a auditoria.'
   if (!porNome['agenda-hoje']?.ok || !porNome['transacoes-hoje']?.ok || (temTabela && !porNome['pagamentos-hoje']?.ok)) {
     erros.caixa = 'Não consegui calcular o caixa de hoje.'
   }
@@ -377,7 +374,6 @@ export async function buscarSecundarioFinanceiro(supabase, {
   return {
     staffList: porNome.equipe?.data || [],
     estoque: porNome.estoque?.data || [],
-    auditoria: porNome.auditoria?.data || [],
     clientesNovos: { monthIds: doMes.map((item) => item.client_id).filter(Boolean), prior },
     caixaHoje,
     metaMes: meta?.target_amount || 0,

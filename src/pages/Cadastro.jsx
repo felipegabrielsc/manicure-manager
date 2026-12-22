@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
-import { useNavigate, useSearchParams, Link } from 'react-router-dom'
+import { useSearchParams, Link } from 'react-router-dom'
 import { Lock, Mail, Star, ArrowRight, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import CodigoEmail from '../components/conta/CodigoEmail'
+import { publicAppUrl } from '../config/app'
+import { conferirCodigo, consumirConvitePendente, emailValido, enviarCodigo, mensagemAuth, sugestaoEmail } from '../utils/conta'
 
 export default function Cadastro() {
   const [loading, setLoading] = useState(false)
@@ -12,7 +15,10 @@ export default function Cadastro() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [searchParams] = useSearchParams()
-  const navigate = useNavigate()
+  const [codigo, setCodigo] = useState('')
+  const [erro, setErro] = useState('')
+  // form | confirmar (conta nova) | existente (o e-mail já tem conta, ex.: cliente do link)
+  const [etapa, setEtapa] = useState('form')
   const [inviteKind, setInviteKind] = useState('owner')
   const token = (searchParams.get('token') || '').trim()
 
@@ -47,62 +53,77 @@ export default function Cadastro() {
     check()
   }, [token])
 
+  // O convite só é usado depois do e-mail confirmado (o banco confere, 051).
+  async function liberar(user) {
+    const r = await consumirConvitePendente(supabase, { ...user, user_metadata: { ...user?.user_metadata, invite_token: token } })
+    if (!r.ok) {
+      setLoading(false)
+      setErro(r.reason || 'Não foi possível usar este convite.')
+      return
+    }
+    toast.success(inviteKind === 'staff' ? 'E-mail confirmado. Seu acesso está pronto!' : 'E-mail confirmado. Vamos montar seu salão!')
+    window.location.assign(inviteKind === 'staff' ? '/' : '/onboarding')
+  }
+
   const handleCadastro = async (e) => {
     e.preventDefault()
     if (!inviteOk) return
-    if (password.length < 6) {
-      return toast.error('A senha precisa ter pelo menos 6 caracteres.', { icon: '🔐' })
-    }
-
+    if (!emailValido(email)) return setErro('Digite um e-mail válido.')
+    if (password.length < 8) return setErro('A senha precisa ter pelo menos 8 caracteres.')
+    setErro('')
     setLoading(true)
 
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: email.trim(),
       password,
-      options: { data: { invite_token: token } },
+      options: { data: { invite_token: token }, emailRedirectTo: `${publicAppUrl()}/login?confirmado=1` },
     })
 
-    if (error) {
-      toast.error(error.message === 'User already registered' ? 'Este e-mail já está cadastrado!' : 'Erro ao criar conta.')
+    // Com a confirmação ligada, o Supabase responde sem erro e sem identidade quando o e-mail já existe.
+    const jaExiste = /already/i.test(error?.message || '') || (!error && data.user && !data.session && data.user.identities?.length === 0)
+    if (jaExiste) {
+      const envio = await enviarCodigo(supabase, email, { criar: false })
       setLoading(false)
+      if (envio.error) return setErro(mensagemAuth(envio.error))
+      setEtapa('existente')
       return
     }
-
-    if (data.user && data.session) {
-      if (inviteKind === 'staff') {
-        const { data: consumed } = await supabase.rpc('consumir_convite_staff', { p_token: token })
-        if (!consumed?.ok) {
-          await supabase.auth.signOut()
-          toast.error(consumed?.reason || 'Não foi possível usar este convite.')
-          setLoading(false)
-          return
-        }
-        toast.success('Acesso da equipe criado!')
-        navigate('/')
-        window.location.reload()
-        return
-      }
-
-      const { data: consumed } = await supabase.rpc('consumir_convite', { p_token: token })
-      if (!consumed?.ok) {
-        await supabase.auth.signOut()
-        toast.error(consumed?.reason || 'Não foi possível usar este convite.')
-        setLoading(false)
-        return
-      }
-
-      await supabase.from('business_hours').insert([
-        { user_id: data.user.id, day_of_week: 1, open_time: '09:00', close_time: '18:00' },
-      ])
-
-      toast.success('Cadastro realizado com sucesso!')
-      navigate('/onboarding')
-      window.location.reload()
-      return
+    if (error) {
+      setLoading(false)
+      return setErro(mensagemAuth(error))
     }
-
+    if (data.session) return liberar(data.user)
     setLoading(false)
-    toast('Enviamos um link de confirmação para o seu e-mail. Abra o link e depois entre.', { icon: '📧', duration: 8000 })
+    setEtapa('confirmar')
+  }
+
+  async function confirmar() {
+    if (codigo.length < 6) return setErro('Digite o código completo.')
+    setErro('')
+    setLoading(true)
+    const { data, error } = await conferirCodigo(supabase, email, codigo)
+    if (error) {
+      setLoading(false)
+      return setErro(mensagemAuth(error))
+    }
+    if (etapa === 'existente') {
+      // Conta de cliente não tem senha. Quem já tem painel fica com a senha atual.
+      const { data: perfil } = await supabase.from('profiles').select('id').eq('id', data.user.id).maybeSingle()
+      if (!perfil) {
+        const senha = await supabase.auth.updateUser({ password })
+        if (senha.error) toast.error('Entramos, mas a senha não foi gravada. Use "Esqueci minha senha" no próximo acesso.')
+      }
+    }
+    await liberar(data.user)
+  }
+
+  async function reenviar() {
+    setErro('')
+    const { error } = etapa === 'existente'
+      ? await enviarCodigo(supabase, email, { criar: false })
+      : await supabase.auth.resend({ type: 'signup', email: email.trim() })
+    if (error) setErro(mensagemAuth(error))
+    else toast.success('Enviamos outro código.')
   }
 
   if (checking) {
@@ -131,24 +152,34 @@ export default function Cadastro() {
         <div style={{ background: '#eff6ff', width: '60px', height: '60px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
           <Star size={30} color="#2563eb" />
         </div>
-        <h2 style={{ color: '#1e3a8a', margin: '0 0 10px 0' }}>{inviteKind === 'staff' ? 'Entrar na equipe' : 'Criar conta com convite'}</h2>
-        <p style={{ color: '#666', marginBottom: '30px' }}>
+        <h2 style={{ color: '#1e3a8a', margin: '0 0 10px 0' }}>{etapa !== 'form' ? 'Confirme seu e-mail' : inviteKind === 'staff' ? 'Entrar na equipe' : 'Criar conta com convite'}</h2>
+        <p style={{ color: '#666', marginBottom: '24px', display: etapa === 'form' ? 'block' : 'none' }}>
           {inviteKind === 'staff' ? 'Você vai acessar a agenda do salão com o seu login.' : 'Seu acesso de teste vale 14 dias. Depois, assine em Planos.'}
         </p>
 
-        <form onSubmit={handleCadastro} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+        {etapa !== 'form' && (
+          <>
+            {etapa === 'existente' && <p style={{ background: '#eff6ff', color: '#1e3a8a', borderRadius: 10, padding: 12, fontSize: 14, textAlign: 'left' }}>Este e-mail já tem uma conta. Confirme que ela é sua para usar o convite.</p>}
+            <CodigoEmail email={email} codigo={codigo} onCodigo={v => { setCodigo(v); setErro('') }} onEnviar={confirmar} onReenviar={reenviar}
+              onTrocar={() => { setEtapa('form'); setCodigo(''); setErro('') }} erro={erro} ocupado={loading} textoBotao="Confirmar e continuar" />
+          </>
+        )}
+        {etapa === 'form' && <form onSubmit={handleCadastro} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
           <div style={{ position: 'relative' }}>
             <Mail size={20} color="#9ca3af" style={{ position: 'absolute', left: '12px', top: '12px' }} />
-            <input required type="email" placeholder="Seu e-mail" value={email} onChange={e => setEmail(e.target.value)} style={inputStyle} />
+            <input required type="email" autoComplete="email" aria-label="Seu e-mail" placeholder="Seu e-mail" value={email} onChange={e => { setEmail(e.target.value); setErro('') }} style={inputStyle} />
           </div>
+          {sugestaoEmail(email) && <button type="button" onClick={() => setEmail(sugestaoEmail(email))} style={{ background: 'none', border: 'none', color: '#2563eb', textAlign: 'left', padding: 0, fontSize: 14, cursor: 'pointer' }}>Quis dizer {sugestaoEmail(email)}?</button>}
           <div style={{ position: 'relative' }}>
             <Lock size={20} color="#9ca3af" style={{ position: 'absolute', left: '12px', top: '12px' }} />
-            <input required type="password" placeholder="Senha (mínimo 6 dígitos)" value={password} onChange={e => setPassword(e.target.value)} style={inputStyle} />
+            <input required type="password" autoComplete="new-password" aria-label="Senha" placeholder="Senha (8 caracteres ou mais)" value={password} onChange={e => setPassword(e.target.value)} style={inputStyle} />
           </div>
           <button type="submit" disabled={loading} style={btnStyle}>
-            {loading ? <><Loader2 className="spin" size={20} /> Processando...</> : <><ArrowRight size={20} /> Acessar sistema</>}
+            {loading ? <><Loader2 className="spin" size={20} /> Processando...</> : <><ArrowRight size={20} /> Criar conta</>}
           </button>
-        </form>
+          {erro && <p role="alert" style={{ color: '#b91c1c', fontSize: 14, margin: 0 }}>{erro}</p>}
+          <p style={{ color: '#64748b', fontSize: 13, margin: 0 }}>Vamos enviar um código para este e-mail. A conta só é liberada depois da confirmação.</p>
+        </form>}
         <style>{`.spin { animation: spin 1s linear infinite; } @keyframes spin { 100% { transform: rotate(360deg); } }`}</style>
       </div>
     </div>

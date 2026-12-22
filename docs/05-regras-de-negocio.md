@@ -67,7 +67,7 @@ Datas de caixa e competência usam o dia civil em `America/Sao_Paulo` (`civilDat
 
 ### Cliente cancela ou remarca pelo link (050)
 
-1. Entrada: `/resumo/<public_token>` ("Meu horário"), sem conta. O link aparece na tela de sucesso e é acrescentado pelo `notification-dispatch` nas mensagens de horário quando `PUBLIC_APP_URL` está definido.
+1. Entrada: `/resumo/<public_token>` ("Meu horário"), sem login (marcar exige conta desde a `051`; abrir o link, não). O link aparece na tela de sucesso e é acrescentado pelo `notification-dispatch` nas mensagens de horário quando `PUBLIC_APP_URL` está definido.
 2. Condições (`_cliente_nao_pode_mudar`): status `PENDENTE` ou `AGENDADO`; `client_cancel_min_hours` não nulo; agora antes de `início − client_cancel_min_hours`; remarcação com `client_changes < 3`. Cancelar ignora o limite de 3.
 3. Cancelar: `cancelar_pelo_cliente` grava `CANCELADO`, motivo "Cancelado pela cliente: …" e soma 1 em `client_changes`.
 4. Remarcar: `remarcar_pelo_cliente` trava o salão, revalida antecedência, dias abertos, expediente e conflito. Mantém a profissional se ela trabalha no dia; senão escolhe outra livre. Volta para `PENDENTE`, a não ser que já estivesse `AGENDADO` com `auto_confirm_public`.
@@ -242,6 +242,14 @@ Quantidade muda em +1 ou −1 na tela, ou na venda do financeiro. Erro ao gravar
 8. Dependências: WhatsApp e push.
 9. Testes: `notificationPlan.test.js`, `dispatchPolicy.test.js`, `notificationService.test.js`, `whatsappFormat.test.js`, `turn.test.js`.
 10. Risco: cron sem `CRON_SECRET` não envia. Dois crons, `push-dispatch` e `notification-dispatch`, podem sobrepor se os dois estiverem agendados para o mesmo push. O README diz que o `push-dispatch` redeployado não repete item que já está na fila. Confirmar no código de `push-dispatch` antes de agendar os dois para o mesmo tipo.
+
+### E-mails da cliente (051)
+
+Pedido, confirmação, mudança, cancelamento, lembrete de 24 h e convite para avaliar. Só para horário ligado a uma conta. Texto em `src/application/emailHorario.js`, com teste ao lado.
+
+### Avaliação (051)
+
+Só a conta dona de um atendimento `CONCLUIDO` há até 180 dias. Uma por atendimento, pode mudar. O salão responde ou oculta; não altera nota nem texto, e a oculta segue na média.
 
 ## Administração
 
