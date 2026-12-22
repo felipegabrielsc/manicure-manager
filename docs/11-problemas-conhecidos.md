@@ -88,3 +88,7 @@ Referência: commit `4f7498e` (texto original). Itens corrigidos nesta rodada ci
 - Fuso fixo em America/Sao_Paulo.
 - Assistente do WhatsApp marca um serviço por vez.
 - `docs/manual-usuario/` citado no AGENTS.md não existe; o manual da usuária não foi atualizado.
+
+- Cliente e painel do salão dividem a sessão do navegador: entrar em um sai do outro.
+- Abrir o Financeiro sincroniza cobranças; a auditoria mostra essas cobranças no nome de quem abriu.
+- A `051` foi testada em PGlite e com um servidor local que imita o Auth. Não rodou em um Supabase de verdade.

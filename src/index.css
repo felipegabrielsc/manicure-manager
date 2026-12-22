@@ -590,3 +590,21 @@ input, select, textarea, button {
   font-family: Inter, system-ui, sans-serif;
   color: var(--text);
 }
+
+/* Aviso de alterações não salvas */
+.save-bar { position: sticky; bottom: calc(12px + var(--sab)); z-index: 30; margin: 0 auto; width: calc(100% - 24px); max-width: 720px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: #0f172a; color: #fff; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.35); animation: save-bar-in 0.2s ease-out; }
+.save-bar span { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+.save-bar span svg { color: #fbbf24; }
+.save-bar > div { display: flex; gap: 8px; flex: 1; justify-content: flex-end; }
+@keyframes save-bar-in { from { transform: translateY(20px); opacity: 0; } }
+.save-ask { position: fixed; inset: 0; z-index: 100; background: rgba(15, 23, 42, 0.5); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.save-ask .ui-card { width: 100%; max-width: 380px; padding: 22px; display: grid; gap: 10px; }
+.save-ask h3, .save-ask p { margin: 0; }
+.save-ask p { color: #475569; margin-bottom: 6px; }
+@media (prefers-reduced-motion: reduce) { .save-bar { animation: none; } }
+
+/* Editor da página do salão */
+.site-editor { display: grid; gap: 20px; }
+.site-previa { border: 8px solid #0f172a; border-radius: 28px; overflow: hidden auto; scrollbar-width: thin; height: 600px; width: 100%; max-width: 380px; margin: 0 auto; }
+.site-previa .sp { --sp-vh: 584px; }
+@media (min-width: 1080px) { .site-editor { grid-template-columns: minmax(0, 1fr) 380px; } .site-previa { position: sticky; top: 76px; } }

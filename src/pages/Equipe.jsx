@@ -5,6 +5,9 @@ import { ArrowLeft, MapPin, Users, Plus, Trash2, Building2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useSessionProfile } from '../context/SessionProfile'
 import { workspaceId } from '../utils/workspace'
+import { precisaAtualizar } from '../utils/precisaAtualizar'
+import { exemploComissao, lerComissao } from '../utils/comissao'
+import Ajuda from '../components/Ajuda'
 
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const TODOS_OS_DIAS = [0, 1, 2, 3, 4, 5, 6]
@@ -24,7 +27,7 @@ export default function Equipe() {
   const [staffNome, setStaffNome] = useState('')
   const [staffPhone, setStaffPhone] = useState('')
   const [staffLocation, setStaffLocation] = useState('')
-  const [staffComissao, setStaffComissao] = useState('0')
+  const [staffComissao, setStaffComissao] = useState('')
 
   useEffect(() => { init() }, [])
 
@@ -52,22 +55,24 @@ export default function Equipe() {
       address: locEndereco,
       is_default: isFirst,
     })
-    if (error) toast.error('Erro. Execute a migration 002.')
+    if (error) toast.error('Não consegui adicionar a unidade. Tente de novo.')
     else { toast.success('Unidade adicionada!'); setLocNome(''); setLocEndereco(''); init() }
   }
 
   async function addStaff(e) {
     e.preventDefault()
     if (!staffNome) return toast.error('Informe o nome')
+    const comissao = lerComissao(staffComissao)
+    if (comissao === null) return toast.error('A comissão vai de 0 a 100%.')
     const { error } = await supabase.from('staff_members').insert({
       user_id: userId,
       name: staffNome,
       phone: staffPhone.replace(/\D/g, ''),
       location_id: staffLocation || null,
-      commission_percent: parseFloat(String(staffComissao).replace(',', '.')) || 0,
+      commission_percent: comissao,
     })
     if (error) toast.error('Erro ao adicionar profissional')
-    else { toast.success('Profissional adicionada!'); setStaffNome(''); setStaffPhone(''); setStaffComissao('0'); init() }
+    else { toast.success('Profissional adicionada!'); setStaffNome(''); setStaffPhone(''); setStaffComissao(''); init() }
   }
 
   async function removerLocation(id) {
@@ -78,25 +83,25 @@ export default function Equipe() {
 
   async function convidarStaff(staffId) {
     const { data, error } = await supabase.rpc('criar_convite_staff', { p_staff_id: staffId, p_email: null })
-    if (error || !data?.ok) return toast.error(data?.reason || 'Rode a migration 009 no Supabase.')
+    if (error || !data?.ok) return toast.error(data?.reason || 'Não consegui gerar o convite agora.')
     const link = `${window.location.origin}/cadastro-vip?token=${data.token}`
     await navigator.clipboard.writeText(link)
-    toast.success('Link de acesso copiado (vale 14 dias)')
+    toast.success('Link copiado. Envie para a pessoa criar a senha (vale 14 dias).')
   }
 
   async function salvarComissao(membro, valor) {
-    const pct = parseFloat(String(valor).replace(',', '.')) || 0
-    if (pct < 0 || pct > 100) return toast.error('Comissão entre 0 e 100%')
+    const pct = lerComissao(valor)
+    if (pct === null) return toast.error('A comissão vai de 0 a 100%.')
     if (pct === (Number(membro.commission_percent) || 0)) return
     const { error } = await supabase.from('staff_members').update({ commission_percent: pct }).eq('id', membro.id)
     if (error) return toast.error(error.message)
-    toast.success('Comissão salva')
+    toast.success(pct ? `Comissão de ${pct}% salva. Vale para os próximos atendimentos.` : 'Sem comissão daqui para frente.')
     init()
   }
 
   async function atualizarStaff(id, patch, okMsg) {
     const { error } = await supabase.from('staff_members').update(patch).eq('id', id)
-    if (error) return toast.error(precisa047(error) ? 'Rode a migration 047 no Supabase (dias e site por profissional).' : error.message)
+    if (error) return toast.error(precisa047(error) ? precisaAtualizar('047') : error.message)
     if (okMsg) toast.success(okMsg)
     init()
   }
@@ -137,6 +142,7 @@ export default function Equipe() {
       <div className="page-inner" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <div style={card}>
           <h3 style={{ marginTop: 0, color: '#2563eb', display: 'flex', alignItems: 'center', gap: '8px' }}><Building2 size={20} /> Unidades</h3>
+          <Ajuda style={{ margin: '0 0 12px' }}>Cadastre só se o salão tem mais de um endereço. A unidade padrão é a que já vem escolhida em um novo horário.</Ajuda>
           <form onSubmit={addLocation} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '16px' }}>
             <input placeholder="Nome (ex: Studio Centro)" value={locNome} onChange={e => setLocNome(e.target.value)} style={inp} />
             <input placeholder="Endereço" value={locEndereco} onChange={e => setLocEndereco(e.target.value)} style={inp} />
@@ -165,7 +171,11 @@ export default function Equipe() {
           <form onSubmit={addStaff} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '16px' }}>
             <input placeholder="Nome da profissional" value={staffNome} onChange={e => setStaffNome(e.target.value)} style={inp} />
             <input placeholder="WhatsApp (opcional)" value={staffPhone} onChange={e => setStaffPhone(e.target.value)} style={inp} />
-            <input placeholder="Comissão % (ex: 40)" value={staffComissao} onChange={e => setStaffComissao(e.target.value)} style={inp} inputMode="decimal" />
+            <div>
+              <label htmlFor="nova-comissao" style={{ fontSize: 13, fontWeight: 700 }}>Comissão por atendimento (%)</label>
+              <input id="nova-comissao" aria-describedby="nova-comissao-ajuda" placeholder="Ex.: 40" value={staffComissao} onChange={e => setStaffComissao(e.target.value)} style={{ ...inp, marginTop: 4 }} inputMode="decimal" />
+              <Ajuda id="nova-comissao-ajuda">{exemploComissao(staffComissao)} O total a pagar aparece em Financeiro → Comissões.</Ajuda>
+            </div>
             {locations.length > 0 && (
               <select value={staffLocation} onChange={e => setStaffLocation(e.target.value)} style={inp}>
                 <option value="">Sem unidade vinculada</option>
@@ -174,6 +184,7 @@ export default function Equipe() {
             )}
             <button type="submit" style={{ ...btn, background: '#7c3aed' }}><Plus size={16} /> Adicionar profissional</button>
           </form>
+          {staff.length > 0 && <Ajuda style={{ margin: '0 0 10px' }}><strong>Convidar</strong> copia um link para a pessoa entrar com a própria senha: ela não vê Equipe, Planos nem Configurações. Um serviço pode ter comissão própria, em Serviços.</Ajuda>}
           {staff.length === 0 ? <p style={{ color: '#94a3b8' }}>Nenhuma profissional cadastrada.</p> : staff.map(s => {
             const dias = Array.isArray(s.work_days) ? s.work_days.map(Number) : TODOS_OS_DIAS
             const ativa = s.active !== false
@@ -182,9 +193,10 @@ export default function Equipe() {
               <div style={{ flex: 1 }}>
                 <strong>{s.name}</strong>{!ativa && <span style={{ fontSize: '11px', color: '#dc2626' }}> (inativa)</span>}
                 {s.locations?.name && <span style={{ display: 'block', fontSize: '12px', color: '#64748b' }}>{s.locations.name}</span>}
-                {s.auth_user_id && <span style={{ display: 'block', fontSize: '11px', color: '#16a34a', fontWeight: 'bold' }}>Tem login</span>}
-                <label style={{ fontSize: '11px', color: '#64748b' }}>Comissão %</label>
-                <input defaultValue={s.commission_percent || 0} onBlur={e => salvarComissao(s, e.target.value)} style={{ ...inp, padding: '6px', marginTop: '4px' }} inputMode="decimal" />
+                {s.auth_user_id && <span style={{ display: 'block', fontSize: '11px', color: '#16a34a', fontWeight: 'bold' }}>Já tem acesso próprio</span>}
+                <label htmlFor={`comissao-${s.id}`} style={{ display: 'block', marginTop: 8, fontSize: '12px', color: '#334155', fontWeight: 700 }}>Comissão por atendimento (%)</label>
+                <input id={`comissao-${s.id}`} defaultValue={s.commission_percent || ''} placeholder="Sem comissão" onBlur={e => salvarComissao(s, e.target.value)} style={{ ...inp, padding: '6px', marginTop: '4px' }} inputMode="decimal" />
+                <Ajuda>{exemploComissao(s.commission_percent)}</Ajuda>
                 <label style={{ display: 'block', fontSize: '11px', color: '#64748b', marginTop: '8px' }}>Dias que atende</label>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
                   {DIAS.map((nome, dia) => (
@@ -203,7 +215,7 @@ export default function Equipe() {
                 </label>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <button type="button" onClick={() => convidarStaff(s.id)} style={btnMini}>Login</button>
+                <button type="button" onClick={() => convidarStaff(s.id)} title="Copia um link para a pessoa criar o próprio acesso" style={btnMini}>{s.auth_user_id ? 'Novo convite' : 'Convidar'}</button>
                 <button type="button" onClick={() => atualizarStaff(s.id, { active: !ativa }, ativa ? 'Profissional desativada' : 'Profissional ativada')} style={btnMini}>{ativa ? 'Desativar' : 'Ativar'}</button>
                 <button onClick={() => removerStaff(s)} aria-label={`Excluir ${s.name}`} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer' }}><Trash2 size={16} /></button>
               </div>

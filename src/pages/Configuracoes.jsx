@@ -1,7 +1,7 @@
 // src/pages/Configuracoes.jsx
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
-import { ArrowLeft, Copy, Save, Clock, Globe, User, Lock, Unlock, Loader2, HelpCircle, Bell, Ban, Trash2, ExternalLink, Smartphone, Download } from 'lucide-react'
+import { ArrowLeft, Copy, Clock, Globe, User, Lock, Unlock, Loader2, HelpCircle, Bell, Ban, Trash2, ExternalLink, Smartphone, Download } from 'lucide-react'
 import { subscribeToPush, unsubscribePush, getPushCapabilities } from '../utils/notifications'
 import { toTimeInput } from '../utils/dates'
 import { exportClientsCsv } from '../utils/exportReport'
@@ -10,6 +10,14 @@ import PortfolioEditor from '../components/PortfolioEditor'
 import { useSessionProfile } from '../context/SessionProfile'
 import { workspaceId } from '../utils/workspace'
 import { Link } from 'react-router-dom'
+import AlteracoesNaoSalvas from '../components/AlteracoesNaoSalvas'
+import Ajuda from '../components/Ajuda'
+import SiteEditor from '../components/SiteEditor'
+import AvaliacoesEditor from '../components/AvaliacoesEditor'
+import { RECURSO_SITE, normalizarSite } from '../utils/siteTema'
+import { hasFeature } from '../utils/entitlements'
+import { precisaAtualizar } from '../utils/precisaAtualizar'
+import { detalheAviso, tituloAviso } from '../utils/filaAvisos'
 import WhatsAppStatus from '../components/WhatsAppStatus'
 import toast from 'react-hot-toast'
 import { startTour } from '../utils/tour'
@@ -54,8 +62,31 @@ export default function Configuracoes() {
   const [tipoNegocio, setTipoNegocio] = useState(null)
   // null = banco sem a 050 (bloco de regras do link some).
   const [regrasLink, setRegrasLink] = useState(null)
-  const [salvandoRegras, setSalvandoRegras] = useState(false)
-  
+  // null = banco sem a 051 (editor de aparência some).
+  const [site, setSite] = useState(null)
+  const [fotos, setFotos] = useState([])
+  const [salvando, setSalvando] = useState(false)
+  // Retrato do que está gravado. Diferente do que está na tela = falta salvar.
+  const [salvo, setSalvo] = useState(null)
+
+  // Tudo que o botão Salvar grava. Bloqueios, fotos e agenda aberta/fechada gravam na hora.
+  const formulario = {
+    nomeNegocio, meuWhatsapp, bio, endereco, instagram, perfilPublicoAtivo, lembretesAtivos, iaAtiva, horasLembrete: String(horasLembrete),
+    coverUrl, logoUrl, autoConfirm, reviewFirst, depositMode, depositValue, pixKey, horarios, tipoNegocio, regrasLink, site,
+  }
+  const retrato = JSON.stringify(formulario)
+  if (!loading && salvo === null) setSalvo(retrato)
+  const alterado = salvo !== null && salvo !== retrato
+
+  function descartar() {
+    const f = JSON.parse(salvo)
+    setNomeNegocio(f.nomeNegocio); setMeuWhatsapp(f.meuWhatsapp); setBio(f.bio); setEndereco(f.endereco); setInstagram(f.instagram)
+    setPerfilPublicoAtivo(f.perfilPublicoAtivo); setLembretesAtivos(f.lembretesAtivos); setIaAtiva(f.iaAtiva); setHorasLembrete(f.horasLembrete)
+    setCoverUrl(f.coverUrl); setLogoUrl(f.logoUrl); setAutoConfirm(f.autoConfirm); setReviewFirst(f.reviewFirst)
+    setDepositMode(f.depositMode); setDepositValue(f.depositValue); setPixKey(f.pixKey)
+    setHorarios(f.horarios); setTipoNegocio(f.tipoNegocio); setRegrasLink(f.regrasLink); setSite(f.site)
+  }
+
   const diasSemana = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 
   useEffect(() => { carregarDados() }, [])
@@ -65,7 +96,7 @@ export default function Configuracoes() {
       { element: '#card-perfil', popover: { title: 'Seus Dados', description: 'Defina o nome do negócio e o WhatsApp.' } },
       { element: '#card-link', popover: { title: 'Link & Bloqueio', description: 'Copie seu link ou feche a agenda.' } },
       { element: '#card-horarios', popover: { title: 'Horários', description: 'Configure sua disponibilidade.' } },
-      { element: '#btn-salvar-geral', popover: { title: 'Salvar', description: 'Clique aqui para gravar as alterações.' } },
+      { popover: { title: 'Salvar', description: 'Quando você muda algo, uma barra escura aparece embaixo com o botão Salvar. Sem a barra, está tudo gravado.' } },
     ])
   }
 
@@ -118,6 +149,7 @@ export default function Configuracoes() {
             politica: perfil.booking_policy || '',
           }
           : null)
+        setSite(Object.prototype.hasOwnProperty.call(perfil, 'site_config') ? normalizarSite(perfil.site_config, { pro: true }) : null)
     } else if (ws === user.id) {
         await supabase.from('profiles').insert({ id: user.id, booking_active: true })
         setAgendamentoAtivo(true)
@@ -140,6 +172,13 @@ export default function Configuracoes() {
     }
     setHorarios(hoursMap)
 
+    await carregarBloqueios(ws)
+    const { data: time } = await supabase.from('staff_members').select('id, name').eq('active', true).order('name')
+    setEquipe(time || [])
+    setLoading(false)
+  }
+
+  async function carregarBloqueios(ws) {
     const { data: slots } = await supabase
       .from('blocked_slots')
       .select('*')
@@ -148,9 +187,6 @@ export default function Configuracoes() {
       .order('start_time')
 
     setBloqueios(slots || [])
-    const { data: time } = await supabase.from('staff_members').select('id, name').eq('active', true).order('name')
-    setEquipe(time || [])
-    setLoading(false)
   }
 
   const toggleBloqueio = async () => {
@@ -169,11 +205,9 @@ export default function Configuracoes() {
   }
 
   const updateHorario = (index, field, value) => {
-    const newHorarios = [...horarios]
     if (field === 'open_time' || field === 'close_time') value = toTimeInput(value)
     if (field === 'break_start' || field === 'break_end') value = value ? toTimeInput(value, '') : ''
-    newHorarios[index][field] = value
-    setHorarios(newHorarios)
+    setHorarios(prev => prev.map((h, i) => (i === index ? { ...h, [field]: value } : h)))
   }
 
   const handlePhoneChange = (e) => {
@@ -192,32 +226,25 @@ export default function Configuracoes() {
       error_message: null,
       updated_at: agora,
     }).eq('id', id).eq('status', 'failed')
-    if (error) return toast.error(error.message || 'Não voltou para a fila')
+    if (error) return toast.error('Não consegui reenviar agora.')
     setFilaMorta(prev => prev.filter(item => item.id !== id))
-    toast.success('Aviso voltou para a fila')
-  }
-
-  async function salvarRegrasLink() {
-    if (!regrasLink || !userId) return
-    setSalvandoRegras(true)
-    const { error } = await supabase.from('profiles').update({
-      booking_min_notice_minutes: Number(regrasLink.antecedencia),
-      booking_max_days: Number(regrasLink.dias),
-      booking_slot_step: Number(regrasLink.intervalo),
-      client_cancel_min_hours: regrasLink.cancelar === 'nao' ? null : Number(regrasLink.cancelar),
-      booking_policy: regrasLink.politica.trim().slice(0, 600) || null,
-    }).eq('id', userId)
-    setSalvandoRegras(false)
-    if (error) {
-      console.error(error)
-      return toast.error('Não consegui salvar as regras do link.')
-    }
-    toast.success('Regras do link salvas!')
+    toast.success('Vamos tentar enviar de novo em instantes.')
   }
 
   async function salvarDadosGerais() {
+    setSalvando(true)
+    const ok = await gravar().catch((e) => { console.error(e); toast.error('Não consegui salvar. Verifique a internet e tente de novo.'); return false })
+    setSalvando(false)
+    return ok
+  }
+
+  async function gravar() {
+    const enviado = retrato
     const user = (await supabase.auth.getUser()).data.user
-    if (!user) return
+    if (!user) {
+      toast.error('Sua sessão terminou. Entre de novo para salvar.')
+      return false
+    }
     const ws = workspaceId(profile, user.id)
     const { error: errPerfil } = ws === user.id
       ? await supabase.from('profiles').upsert({
@@ -231,7 +258,6 @@ export default function Configuracoes() {
         reminders_enabled: lembretesAtivos,
         reminder_hours_before: parseInt(horasLembrete, 10) || 24,
         ...(iaDisponivel ? { ai_enabled: iaAtiva } : {}),
-        booking_active: agendamentoAtivo,
         cover_url: coverUrl || null,
         logo_url: logoUrl || null,
         auto_confirm_public: autoConfirm,
@@ -240,6 +266,14 @@ export default function Configuracoes() {
         deposit_value: Number(String(depositValue).replace(',', '.')) || 0,
         pix_key: pixKey.trim() || null,
         ...(tipoNegocio ? { business_type: tipoNegocio } : {}),
+        ...(site ? { site_config: site } : {}),
+        ...(regrasLink ? {
+          booking_min_notice_minutes: Number(regrasLink.antecedencia),
+          booking_max_days: Number(regrasLink.dias),
+          booking_slot_step: Number(regrasLink.intervalo),
+          client_cancel_min_hours: regrasLink.cancelar === 'nao' ? null : Number(regrasLink.cancelar),
+          booking_policy: regrasLink.politica.trim().slice(0, 600) || null,
+        } : {}),
     })
       : { error: null }
     const dadosHorarios = horarios.map(({ day_of_week, open_time, close_time, break_start, break_end, is_closed }) => ({
@@ -256,13 +290,18 @@ export default function Configuracoes() {
       const m = errPerfil?.message || errHorario?.message || ''
       toast.error(
         /deposit_|pix_key/i.test(m)
-          ? 'Rode o SQL 039 no Supabase (sinal PIX).'
+          ? precisaAtualizar('039')
           : /cover_url|logo_url|auto_confirm|review_first/i.test(m)
-            ? 'Rode o SQL 028 no Supabase (perfil e confirmação).'
-            : 'Erro ao salvar'
+            ? precisaAtualizar('028')
+            : 'Não consegui salvar. Suas alterações continuam na tela: tente de novo.'
       )
+      return false
     }
-    else toast.success('Dados atualizados!')
+    // O que foi digitado durante o envio continua contando como não salvo.
+    setSalvo(enviado)
+    refreshProfile?.()
+    toast.success('Tudo salvo!')
+    return true
   }
 
   async function togglePush() {
@@ -275,18 +314,18 @@ export default function Configuracoes() {
       return
     }
     if (!caps.canSubscribe) {
-      if (!caps.vapid) return toast.error('Falta a chave VITE_VAPID_PUBLIC_KEY no .env / Vercel.')
+      if (!caps.vapid) return toast.error('Os avisos no celular ainda não foram ativados no sistema. Fale com o suporte.')
       if (!caps.notificationApi) return toast.error('Este navegador não suporta notificações.')
-      return toast.error('Instale o app na tela inicial (PWA) e tente de novo.')
+      return toast.error('Adicione o site à tela inicial do celular, abra por lá e tente de novo.')
     }
     const result = await subscribeToPush(authUserId)
     if (result.ok) {
       setPushAtivo(true)
-      toast.success('Permissão salva. Com o envio no servidor ligado, o aviso chega com o app fechado.')
+      toast.success('Pronto! Este aparelho vai receber os avisos.')
     } else if (result.reason === 'denied') {
       toast.error('Permissão bloqueada. Libere notificações nas configurações do celular/navegador.')
     } else if (result.reason === 'no_vapid') {
-      toast.error('Falta a chave VITE_VAPID_PUBLIC_KEY no .env / Vercel.')
+      toast.error('Os avisos no celular ainda não foram ativados no sistema. Fale com o suporte.')
     } else {
       toast.error('Não foi possível ativar agora.')
     }
@@ -317,7 +356,7 @@ export default function Configuracoes() {
     })
 
     if (error) {
-      toast.error(/staff_id/i.test(error.message || '') ? 'Rode a migration 047 no Supabase para bloquear só uma profissional.' : 'Erro ao bloquear. Execute a migration SQL se ainda não fez.')
+      toast.error(/staff_id/i.test(error.message || '') ? precisaAtualizar('047') : 'Não consegui bloquear este horário. Tente de novo.')
     } else {
       toast.success('Horário bloqueado!')
       setBloqueioData('')
@@ -325,7 +364,7 @@ export default function Configuracoes() {
       setBloqueioFim('')
       setBloqueioMotivo('')
       setBloqueioStaff('')
-      carregarDados()
+      carregarBloqueios(userId)
     }
   }
 
@@ -357,7 +396,7 @@ export default function Configuracoes() {
     }).eq('id', authUserId)
     if (error) {
       return toast.error(error.message?.includes('deletion_requested')
-        ? 'Rode o SQL 043 no Supabase (pedido LGPD).'
+        ? precisaAtualizar('043')
         : error.message)
     }
     await refreshProfile()
@@ -367,9 +406,10 @@ export default function Configuracoes() {
   if (loading) return <div style={{padding:'20px'}}>Carregando...</div>
 
   const pushCaps = getPushCapabilities()
+  const sitePro = hasFeature(profile, RECURSO_SITE)
 
   return (
-    <div style={{ paddingBottom: '100px', background: '#f8fafc', minHeight: '100%', overflowX: 'hidden' }}>
+    <div style={{ paddingBottom: '24px', background: '#f8fafc', minHeight: '100%', overflowX: 'clip' }}>
       <style>{`
         .spin { animation: spin 1s linear infinite; }
         @keyframes spin { 100% { transform: rotate(360deg); } }
@@ -427,20 +467,22 @@ export default function Configuracoes() {
             </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', cursor: 'pointer' }}>
                 <input type="checkbox" checked={perfilPublicoAtivo} onChange={e => setPerfilPublicoAtivo(e.target.checked)} />
-                Perfil público visível
+                Página no ar
             </label>
+            <Ajuda>Desmarcado, quem abrir o link vê “página indisponível”. O link de agendamento continua funcionando.</Ajuda>
             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', cursor: 'pointer', marginTop: 10 }}>
                 <input type="checkbox" checked={autoConfirm} onChange={e => setAutoConfirm(e.target.checked)} />
-                Confirmar sozinho o pedido do site
+                Confirmar pedidos do site automaticamente
             </label>
+            <Ajuda>Desmarcado, cada pedido espera você aceitar na agenda. Marcado, o horário já entra confirmado.</Ajuda>
             {autoConfirm && (
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer', marginTop: 8, color: '#475569' }}>
                 <input type="checkbox" checked={reviewFirst} onChange={e => setReviewFirst(e.target.checked)} />
-                Revisar só a primeira visita dessa cliente
+                Mesmo assim, eu aprovo a primeira visita de cada cliente nova
               </label>
             )}
             <h4 style={{ margin: '18px 0 8px', fontSize: '14px' }}>Sinal PIX no agendamento</h4>
-            <p style={{ fontSize: '12px', color: '#64748b', margin: '0 0 10px' }}>A cliente vê o valor no site. Você marca “sinal recebido” na agenda. O restante entra ao concluir.</p>
+            <p style={{ fontSize: '12px', color: '#64748b', margin: '0 0 10px' }}>Um valor pago antes para garantir o horário. A cliente vê o valor e a sua chave ao marcar, e paga direto para você. Depois, marque “sinal recebido” na agenda; o restante entra quando o atendimento for concluído.</p>
             <select value={depositMode} onChange={e => setDepositMode(e.target.value)} style={inputStyle}>
               <option value="off">Sem sinal</option>
               <option value="fixed">Valor fixo (R$)</option>
@@ -448,6 +490,7 @@ export default function Configuracoes() {
             </select>
             {depositMode !== 'off' && (
               <input
+                aria-label="Valor do sinal"
                 value={depositValue}
                 onChange={e => setDepositValue(e.target.value)}
                 inputMode="decimal"
@@ -455,17 +498,27 @@ export default function Configuracoes() {
                 style={{ ...inputStyle, marginTop: '10px' }}
               />
             )}
+            {depositMode !== 'off' && (
             <input
+              aria-label="Chave PIX"
               value={pixKey}
               onChange={e => setPixKey(e.target.value)}
               placeholder="Chave PIX (CPF, e-mail ou celular)"
               style={{ ...inputStyle, marginTop: '10px' }}
             />
+            )}
         </div>
+
+        {userId && site && (
+          <SiteEditor userId={userId} site={site} onChange={setSite} pro={sitePro} fotos={fotos}
+            perfil={{ business_name: nomeNegocio, bio, address: endereco, instagram, whatsapp: meuWhatsapp, cover_url: coverUrl, logo_url: logoUrl, booking_active: agendamentoAtivo }} />
+        )}
 
         {userId && (
           <PortfolioEditor
             userId={userId}
+            pro={sitePro}
+            onFotos={setFotos}
             coverUrl={coverUrl}
             logoUrl={logoUrl}
             onBrandChange={(campo, url) => {
@@ -475,12 +528,14 @@ export default function Configuracoes() {
           />
         )}
 
+        {userId && site && <AvaliacoesEditor userId={userId} />}
+
         {/* LEMBRETES */}
         <div id="card-lembretes" style={{ background: 'white', padding: '20px', borderRadius: '12px', border: '1px solid #ddd', marginBottom: '20px' }}>
             <h3 style={{ marginTop: 0, color: '#d97706', display:'flex', alignItems:'center', gap:'10px' }}><Bell size={20}/> Lembretes</h3>
             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', marginBottom: '12px', cursor: 'pointer' }}>
                 <input type="checkbox" checked={lembretesAtivos} onChange={e => setLembretesAtivos(e.target.checked)} />
-                Ativar lembretes na agenda
+                Lembrar a cliente antes do horário
             </label>
             <div>
                 <label style={{fontSize:'12px', fontWeight:'bold'}}>Avisar quantas horas antes?</label>
@@ -490,26 +545,26 @@ export default function Configuracoes() {
                     <option value="48">48 horas</option>
                 </select>
             </div>
-            <p style={{ fontSize: '12px', color: '#64748b', margin: '10px 0 0' }}>O lembrete sai sozinho pela fila, no horário configurado. Se o atendimento já estiver mais perto do que essa antecedência, sai só a confirmação. O botão da agenda continua como reenvio manual.</p>
+            <p style={{ fontSize: '12px', color: '#64748b', margin: '10px 0 0' }}>O lembrete sai sozinho pelo WhatsApp do salão. Quem marca em cima da hora recebe só a confirmação. Pela agenda você pode mandar de novo quando quiser.</p>
             {iaDisponivel ? (
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', marginTop: '14px', cursor: 'pointer' }}>
                 <input type="checkbox" checked={iaAtiva} onChange={e => setIaAtiva(e.target.checked)} />
                 Atendimento automático no WhatsApp
               </label>
             ) : (
-              <p style={{ fontSize: '12px', color: '#b45309', margin: '12px 0 0' }}>Cole o SQL 034 para ligar o atendimento automático.</p>
+              <p style={{ fontSize: '12px', color: '#b45309', margin: '12px 0 0' }}>O atendimento automático ainda não foi ativado no sistema. Fale com o suporte.</p>
             )}
-            <p style={{ fontSize: '12px', color: '#64748b', margin: '8px 0 0' }}>Desligado, a agenda continua confirmando e lembrando sozinha. Ligado, a cliente pode pedir horário na conversa. A resposta só grava depois que ela escolhe um horário livre.</p>
+            <p style={{ fontSize: '12px', color: '#64748b', margin: '8px 0 0' }}>Ligado, a cliente manda mensagem e recebe os horários livres para escolher; só marca depois que ela confirma. Desligado, as confirmações e os lembretes continuam saindo sozinhos.</p>
         </div>
 
         <div style={{ background: 'white', padding: '20px', borderRadius: '12px', border: '1px solid #ddd', marginBottom: '20px' }}>
-          <h3 style={{ marginTop: 0, color: '#991b1b' }}>Fila parada</h3>
-          <p style={{ fontSize: '12px', color: '#64748b', marginTop: 0 }}>Avisos que esgotaram as tentativas. Reenviar devolve o item para a fila, sem abrir o WhatsApp.</p>
-          {filaMorta.length === 0 ? <p style={{ color: '#94a3b8', fontSize: '13px' }}>Nenhum aviso parado.</p> : filaMorta.map(item => (
+          <h3 style={{ marginTop: 0, color: '#991b1b' }}>Mensagens que não saíram</h3>
+          <p style={{ fontSize: '12px', color: '#64748b', marginTop: 0 }}>Avisos que o sistema tentou enviar algumas vezes e não conseguiu. Resolva o motivo e toque em Reenviar.</p>
+          {filaMorta.length === 0 ? <p style={{ color: '#94a3b8', fontSize: '13px' }}>Tudo certo: nenhuma mensagem parada.</p> : filaMorta.map(item => (
             <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', alignItems: 'center', padding: '8px 0', borderTop: '1px solid #f1f5f9' }}>
               <div>
-                <strong style={{ fontSize: '13px' }}>{item.type}</strong>
-                <span style={{ display: 'block', fontSize: '12px', color: '#64748b' }}>{item.channel} · {item.attempts || 0} tentativas · {item.error_message || 'falhou'}</span>
+                <strong style={{ fontSize: '13px' }}>{tituloAviso(item)}</strong>
+                <span style={{ display: 'block', fontSize: '12px', color: '#64748b' }}>{detalheAviso(item)}</span>
               </div>
               <button type="button" onClick={() => reenfileirar(item.id)} style={{ border: 'none', background: '#eff6ff', color: '#2563eb', borderRadius: '8px', padding: '8px 10px', fontWeight: 'bold', cursor: 'pointer' }}>
                 Reenviar
@@ -522,13 +577,13 @@ export default function Configuracoes() {
 
         {/* PUSH NOTIFICATIONS */}
         <div id="card-push" style={{ background: 'white', padding: '20px', borderRadius: '12px', border: '1px solid #ddd', marginBottom: '20px' }}>
-            <h3 style={{ marginTop: 0, color: '#2563eb', display:'flex', alignItems:'center', gap:'10px' }}><Smartphone size={20}/> Notificações Push</h3>
+            <h3 style={{ marginTop: 0, color: '#2563eb', display:'flex', alignItems:'center', gap:'10px' }}><Smartphone size={20}/> Avisos neste celular</h3>
             <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 12px' }}>
-              Ative neste aparelho (de preferência pelo ícone na tela inicial). Com a função de envio no Supabase, o aviso chega mesmo com o app fechado: nova solicitação e lembrete de horário.
+              Receba um aviso quando alguém pedir horário e antes de cada atendimento, mesmo com o site fechado. Vale só para o aparelho em que você ativar.
             </p>
             {!pushCaps.vapid && (
               <p style={{ fontSize: '13px', color: '#b45309', background: '#fffbeb', padding: '10px', borderRadius: '8px', margin: '0 0 12px' }}>
-                Falta configurar <strong>VITE_VAPID_PUBLIC_KEY</strong> no .env e na Vercel. Sem isso o botão não ativa push.
+                Este recurso ainda não foi ativado no sistema. Fale com o suporte.
               </p>
             )}
             {pushCaps.vapid && !pushCaps.serviceWorker && (
@@ -576,10 +631,11 @@ export default function Configuracoes() {
 
             {regrasLink && userId === authUserId && (
               <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
-                <strong style={{ display: 'block', marginBottom: '4px' }}>Regras do link</strong>
-                <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 12px' }}>Valem para o site e para o atendimento automático do WhatsApp.</p>
+                <strong style={{ display: 'block', marginBottom: '4px' }}>Regras para marcar pelo site</strong>
+                <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 12px' }}>Valem também para o atendimento automático do WhatsApp. O que você marca pela agenda não passa por elas.</p>
                 <div style={{ display: 'grid', gap: '10px', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
                   <label style={{ fontSize: '13px', fontWeight: 'bold', color: '#334155' }}>Antecedência mínima
+                    <Ajuda style={dica}>Quanto tempo antes a pessoa precisa marcar.</Ajuda>
                     <select value={regrasLink.antecedencia} onChange={e => setRegrasLink(r => ({ ...r, antecedencia: e.target.value }))} style={{ ...inputStyle, marginTop: '4px' }}>
                       <option value="0">Sem mínimo</option>
                       <option value="30">30 minutos</option>
@@ -592,16 +648,19 @@ export default function Configuracoes() {
                     </select>
                   </label>
                   <label style={{ fontSize: '13px', fontWeight: 'bold', color: '#334155' }}>Agenda aberta para
+                    <Ajuda style={dica}>Até onde no calendário dá para marcar.</Ajuda>
                     <select value={regrasLink.dias} onChange={e => setRegrasLink(r => ({ ...r, dias: e.target.value }))} style={{ ...inputStyle, marginTop: '4px' }}>
                       {[7, 15, 30, 60, 90, 180].map(d => <option key={d} value={String(d)}>Próximos {d} dias</option>)}
                     </select>
                   </label>
                   <label style={{ fontSize: '13px', fontWeight: 'bold', color: '#334155' }}>Horários a cada
+                    <Ajuda style={dica}>30 minutos oferece 9:00, 9:30, 10:00…</Ajuda>
                     <select value={regrasLink.intervalo} onChange={e => setRegrasLink(r => ({ ...r, intervalo: e.target.value }))} style={{ ...inputStyle, marginTop: '4px' }}>
                       {[10, 15, 20, 30, 60].map(m => <option key={m} value={String(m)}>{m} minutos</option>)}
                     </select>
                   </label>
                   <label style={{ fontSize: '13px', fontWeight: 'bold', color: '#334155' }}>Cliente cancela ou remarca pelo link
+                    <Ajuda style={dica}>Depois do prazo, só falando com você.</Ajuda>
                     <select value={regrasLink.cancelar} onChange={e => setRegrasLink(r => ({ ...r, cancelar: e.target.value }))} style={{ ...inputStyle, marginTop: '4px' }}>
                       <option value="nao">Não permitir (só comigo)</option>
                       <option value="0">Até o horário</option>
@@ -617,9 +676,6 @@ export default function Configuracoes() {
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 'bold', color: '#334155', marginTop: '10px' }}>Recado antes de confirmar (opcional)
                   <textarea value={regrasLink.politica} maxLength={600} rows={3} onChange={e => setRegrasLink(r => ({ ...r, politica: e.target.value }))} placeholder="Ex.: Tolerância de 10 minutos. Atrasos maiores podem precisar remarcar." style={{ ...inputStyle, marginTop: '4px', resize: 'vertical', fontFamily: 'inherit' }} />
                 </label>
-                <button type="button" onClick={salvarRegrasLink} disabled={salvandoRegras} style={{ marginTop: '10px', padding: '12px 16px', background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', opacity: salvandoRegras ? 0.7 : 1 }}>
-                  {salvandoRegras ? 'Salvando...' : 'Salvar regras do link'}
-                </button>
               </div>
             )}
         </div>
@@ -663,10 +719,10 @@ export default function Configuracoes() {
         <div style={{ background: 'white', padding: '20px', borderRadius: '12px', border: '1px solid #ddd', marginBottom: '20px' }}>
           <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: '8px' }}><Download size={20} /> Seus dados (LGPD)</h3>
           <p style={{ color: '#64748b', fontSize: '13px' }}>
-            O CSV é só a lista de clientes (nome, WhatsApp, tipo e fidelidade) — não é o dump completo do salão (agenda, financeiro, fotos).
+            Baixe a lista de clientes (nome, WhatsApp, tipo e fidelidade) em uma planilha. A agenda, o financeiro e as fotos não entram.
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-            <button type="button" onClick={exportarClientes} style={{ padding: '12px 16px', background: '#0f172a', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>Baixar CSV das clientes</button>
+            <button type="button" onClick={exportarClientes} style={{ padding: '12px 16px', background: '#0f172a', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>Baixar planilha de clientes</button>
             <button
               type="button"
               onClick={pedirExclusaoConta}
@@ -679,7 +735,7 @@ export default function Configuracoes() {
 
         <div id="card-horarios" style={{ background: 'white', padding: '20px', borderRadius: '12px', border: '1px solid #ddd' }}>
             <h3 style={{ marginTop: 0, color: '#16a34a', display:'flex', alignItems:'center', gap:'10px' }}><Clock size={20}/> Horários</h3>
-            <p style={{ fontSize: '13px', color: '#64748b', marginTop: 0 }}>Aberto e fecha. Opcional: almoço — nesse intervalo o site não deixa marcar.</p>
+            <p style={{ fontSize: '13px', color: '#64748b', marginTop: 0 }}>Quando o salão abre e fecha em cada dia. O almoço é opcional: nesse intervalo o site não oferece horário.</p>
 
             {horarios.map((h, i) => (
                 <div key={h.day_of_week} className="hours-block">
@@ -740,9 +796,6 @@ export default function Configuracoes() {
                 </div>
             ))}
 
-            <button id="btn-salvar-geral" onClick={salvarDadosGerais} style={{ width: '100%', marginTop: '20px', padding: '15px', background: '#16a34a', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:'10px' }}>
-                <Save size={20}/> Salvar Dados & Horários
-            </button>
         </div>
 
         <div style={{ background: 'white', padding: '20px', borderRadius: '12px', border: '1px dashed #cbd5e1', marginTop: '20px' }}>
@@ -754,19 +807,21 @@ export default function Configuracoes() {
             </>
           ) : (
             <>
-              <p style={{ color: '#64748b', fontSize: '13px' }}>O código mestre não existe mais. Cole um convite gerado por quem já é admin. Rode o SQL 037 no Supabase.</p>
+              <p style={{ color: '#64748b', fontSize: '13px' }}>Só para quem administra a plataforma. Cole o convite gerado por outra pessoa administradora.</p>
               <UnlockAdminForm onUnlocked={() => refreshProfile?.()} />
             </>
           )}
         </div>
 
-        <button id="btn-tutorial" onClick={iniciarTutorial} style={{ position: 'fixed', right: '20px', bottom: '20px', width: '50px', height: '50px', borderRadius: '50%', background: 'white', color: '#d97706', border: '2px solid #d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 20, cursor: 'pointer' }}>
+        <button id="btn-tutorial" onClick={iniciarTutorial} style={{ position: 'fixed', right: '20px', bottom: alterado ? '136px' : '20px', width: '50px', height: '50px', borderRadius: '50%', background: 'white', color: '#d97706', border: '2px solid #d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 20, cursor: 'pointer' }}>
             <HelpCircle size={24} />
         </button>
 
       </div>
+      <AlteracoesNaoSalvas alterado={alterado} salvando={salvando} onSalvar={salvarDadosGerais} onDescartar={descartar} />
     </div>
   )
 }
 
 const inputStyle = { width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #ccc', marginTop: '5px', boxSizing:'border-box' }
+const dica = { margin: '2px 0 0', fontWeight: 400 }

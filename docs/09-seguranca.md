@@ -6,7 +6,7 @@ Referência: commit `4f7498e`. Não houve teste invasivo, varredura de produçã
 
 ### Autenticação
 
-Supabase Auth, senha, PKCE, recuperação por e-mail. Cadastro só com convite. Senha mínima de 6 caracteres no formulário de cadastro. A política de senha do projeto Auth, no painel, não está no repositório.
+Supabase Auth, senha, PKCE, recuperação por e-mail. Cadastro só com convite. Conta de salão só é liberada com e-mail confirmado (`051`). Senha mínima de 8 caracteres no formulário de cadastro. A política de senha do projeto Auth, no painel, não está no repositório.
 
 ### Autorização
 
@@ -87,3 +87,9 @@ Formulários usam `required` e checagens pontuais (senha, WhatsApp com 10 dígit
 ## Autoatendimento pelo token (050)
 
 Quem tem o `public_token` do horário pode ver, cancelar e remarcar. O token é UUID aleatório e não aparece em listagens. Limites: prazo do salão, só `PENDENTE`/`AGENDADO`, no máximo 3 mudanças, lock por salão. As RPCs não devolvem telefone de outras clientes. O link só é acrescentado às mensagens quando `PUBLIC_APP_URL` (secret da edge function) começa com http(s).
+
+## Conta, avaliações e site (051)
+
+- A confirmação do e-mail é conferida no banco, não só na tela. RPCs antigas de marcação foram revogadas de `anon` e `authenticated`.
+- `site_config` é tratado como dado não confiável: `normalizarSite` só aceita valores conhecidos e cor em `#rrggbb`. O recurso pago é filtrado no banco.
+- O nome na avaliação sai como "Maria S.". O e-mail da cliente não aparece para o salão nem na fila.

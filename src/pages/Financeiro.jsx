@@ -4,6 +4,8 @@ import { ArrowLeft, BarChart3, Calendar, Download, FileText, HelpCircle, Message
 import { startTour } from '../utils/tour'
 import toast from 'react-hot-toast'
 import { supabase } from '../supabaseClient'
+import AuditoriaRecente from '../components/AuditoriaRecente'
+import Ajuda from '../components/Ajuda'
 import Modal from '../components/Modal'
 import FinanceResumo from '../components/FinanceResumo'
 import { useSessionProfile } from '../context/SessionProfile'
@@ -33,6 +35,7 @@ import {
 } from '../application/financeiroSync'
 import { criarMedidor } from '../application/financeiroTiming'
 import { filtrarMovimentos, montarPainelFinanceiro } from '../application/financeiroView'
+import { precisaAtualizar } from '../utils/precisaAtualizar'
 
 const FinanceOverview = lazy(() => import('../components/FinanceOverview'))
 
@@ -62,7 +65,6 @@ export default function Financeiro() {
   const [livroBruto, setLivroBruto] = useState(null)
   const [agendaJanela, setAgendaJanela] = useState([])
   const [clientesNovos, setClientesNovos] = useState({ monthIds: [], prior: [] })
-  const [auditoria, setAuditoria] = useState([])
   const [filtroAtivo, setFiltroAtivo] = useState('TODOS')
   const [filtroPagamento, setFiltroPagamento] = useState('TODOS')
   const [filtroServico, setFiltroServico] = useState('')
@@ -123,7 +125,6 @@ export default function Financeiro() {
     if ('persistido' in pacote) setPersistido(pacote.persistido)
     if ('livro' in pacote) setLivroBruto(pacote.livro)
     if ('agenda' in pacote) setAgendaJanela(pacote.agenda)
-    if ('auditoria' in pacote) setAuditoria(pacote.auditoria)
     if ('estoque' in pacote) setEstoque(pacote.estoque)
     if ('staffList' in pacote) setStaffList(pacote.staffList)
     if ('clientesNovos' in pacote) setClientesNovos(pacote.clientesNovos)
@@ -193,7 +194,6 @@ export default function Financeiro() {
     const pacote = { erros: secundario.erros || {} }
     if (!secundario.erros?.equipe) pacote.staffList = secundario.staffList
     if (!secundario.erros?.estoque) pacote.estoque = secundario.estoque
-    if (!secundario.erros?.auditoria) pacote.auditoria = secundario.auditoria
     if (!secundario.erros?.clientes) pacote.clientesNovos = secundario.clientesNovos
     if (!secundario.erros?.caixa && secundario.caixaHoje) pacote.caixaHoje = secundario.caixaHoje
     if (!secundario.erros?.meta) pacote.metaMes = secundario.metaMes
@@ -346,7 +346,7 @@ export default function Financeiro() {
       month: dataAtual.getMonth() + 1,
       target_amount: valorMeta,
     }, { onConflict: 'user_id,year,month' })
-    if (error) toast.error('Erro ao salvar meta. Execute a migration 002.')
+    if (error) toast.error('Não consegui salvar a meta. Tente de novo.')
     else {
       setMetaMes(valorMeta)
       setEditandoMeta(false)
@@ -403,7 +403,7 @@ export default function Financeiro() {
     if (amount > cobrancaAlvo.pending + 0.001) return toast.error('Valor maior que o saldo da cobrança')
     if (!persistido) {
       if (cobrancaAlvo.kind !== 'MENSALIDADE') {
-        return toast.error('Rode o SQL 040 no Supabase para registrar pagamentos parciais.')
+        return toast.error(precisaAtualizar('040'))
       }
       const { data: { user } } = await supabase.auth.getUser()
       const { error } = await supabase.from('transactions').insert({
@@ -430,7 +430,7 @@ export default function Financeiro() {
       receivedOn: dataLancamento,
       idempotencyKey: chaveAcao,
     })
-    if (!result.ok) return toast.error(result.missing ? 'Rode o SQL 040 no Supabase.' : result.error)
+    if (!result.ok) return toast.error(result.missing ? precisaAtualizar('040') : result.error)
     setCobrancaAlvo(null)
     toast.success(result.duplicated ? 'Esse recebimento já estava registrado' : 'Recebimento salvo')
     recarregar()
@@ -484,7 +484,7 @@ export default function Financeiro() {
     const { error } = await supabase.from('transactions').insert(payload)
     if (error && !/duplicate|idempotency/i.test(error.message || '')) {
       if (/category|payment_method|inventory_item|idempotency/i.test(error.message)) {
-        return toast.error('Execute a migration 040_financeiro_recebimentos.sql no Supabase.')
+        return toast.error(precisaAtualizar('040'))
       }
       return toast.error(error.message)
     }
@@ -528,7 +528,7 @@ export default function Financeiro() {
   }
 
   async function estornar(payment) {
-    if (!persistido) return toast.error('Rode o SQL 040 no Supabase para estornar.')
+    if (!persistido) return toast.error(precisaAtualizar('040'))
     const result = await estornarCobranca(supabase, {
       paymentId: payment.id,
       receivedOn: toDateInputValue(),
@@ -540,7 +540,7 @@ export default function Financeiro() {
   }
 
   async function cancelar(charge) {
-    if (!persistido) return toast.error('Rode o SQL 040 no Supabase para cancelar a cobrança.')
+    if (!persistido) return toast.error(precisaAtualizar('040'))
     const result = await cancelarCobrancaRemota(supabase, charge.id)
     if (!result.ok) return toast.error(result.error)
     toast.success('Cobrança cancelada')
@@ -548,7 +548,7 @@ export default function Financeiro() {
   }
 
   async function pagarComissao(commission) {
-    if (!persistido || commission.estimated) return toast.error('Rode o SQL 040 no Supabase para quitar a comissão sem recalcular o passado.')
+    if (!persistido || commission.estimated) return toast.error(precisaAtualizar('040'))
     const result = await quitarComissao(supabase, {
       commissionId: commission.id,
       paidOn: toDateInputValue(),
@@ -606,7 +606,7 @@ export default function Financeiro() {
         {erros.despesas && <p className="fin-aviso">{erros.despesas}</p>}
         {!persistido && !loading && !erroPrincipal && (
           <p className="fin-aviso">
-            Os números já separam faturamento e caixa. Para gravar pagamento parcial, estorno e comissão histórica, rode o SQL 040 no Supabase. Faça um backup antes.
+            Os números já separam faturamento e caixa. Pagamento parcial, estorno e histórico de comissão ainda não foram ativados no sistema. Fale com o suporte.
           </p>
         )}
         {isStaff && (
@@ -832,7 +832,7 @@ export default function Financeiro() {
         {aba === 'comissao' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {erros.comissao && <p className="fin-aviso">{erros.comissao}</p>}
-            {comissoesMes.some((item) => item.estimated) && <p style={{ color: '#9a3412', fontSize: 13 }}>Estas comissões ainda usam o percentual atual. Depois do SQL 040, uma mudança futura não altera o que já foi gravado.</p>}
+            {comissoesMes.some((item) => item.estimated) && <p style={{ color: '#9a3412', fontSize: 13 }}>Estas comissões ainda usam o percentual atual. Se você mudar o percentual, estes valores mudam junto.</p>}
             {comissoesMes.length === 0 && <p style={{ color: '#64748b' }}>Nenhuma comissão neste mês.</p>}
             {comissoesMes.map((item) => (
               <article key={item.id} className="ui-card" style={{ padding: 14, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -851,9 +851,9 @@ export default function Financeiro() {
             <div className="ui-card" style={{ padding: 16, marginBottom: 16 }}>
               <h3 style={{ marginTop: 0 }}>Painel do salão</h3>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-                <div><span style={mini}>Ocupação</span><strong>{relatorio.ocupacao}%</strong></div>
-                <div><span style={mini}>Faltas</span><strong>{relatorio.faltas}%</strong></div>
-                <div><span style={mini}>Retorno</span><strong>{relatorio.retorno}%</strong></div>
+                <div><span style={mini}>Ocupação</span><strong>{relatorio.ocupacao}%</strong><Ajuda>Horas atendidas em um mês de 22 dias de 8 horas.</Ajuda></div>
+                <div><span style={mini}>Faltas</span><strong>{relatorio.faltas}%</strong><Ajuda>Horários em que a pessoa não veio.</Ajuda></div>
+                <div><span style={mini}>Retorno</span><strong>{relatorio.retorno}%</strong><Ajuda>Clientes do mês que já tinham vindo antes.</Ajuda></div>
               </div>
             </div>
             {overview && (
@@ -861,18 +861,7 @@ export default function Financeiro() {
                 <FinanceOverview {...overview} />
               </Suspense>
             )}
-            {erros.auditoria && <p className="fin-aviso">{erros.auditoria}</p>}
-            {carregandoSecundario && auditoria.length === 0 && <div className="fin-skeleton" />}
-            {auditoria.length > 0 && (
-              <div className="ui-card" style={{ padding: 16 }}>
-                <h3 style={{ marginTop: 0 }}>Auditoria recente</h3>
-                {auditoria.map((item) => (
-                  <p key={item.id} style={{ margin: '6px 0', fontSize: 13, color: '#475569' }}>
-                    {item.action} em {item.entity} · {formatCivilDate(item.created_at)}
-                  </p>
-                ))}
-              </div>
-            )}
+            {!profile?.is_staff && <AuditoriaRecente />}
           </>
         )}
 

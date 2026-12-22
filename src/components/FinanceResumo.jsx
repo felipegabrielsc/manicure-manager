@@ -35,7 +35,7 @@ export default function FinanceResumo({ mesLabel, indicadores, serieMensal, diar
         </article>
       </div>
       <p style={{ margin: '0 0 14px', color: '#64748b', fontSize: 12 }}>
-        Faturamento é o serviço feito no mês. Recebido é o dinheiro que entrou, mesmo que a visita tenha sido em outro mês.
+        <strong>Recebido</strong> é o dinheiro que entrou no mês, mesmo que a visita tenha sido em outro. <strong>Resultado de caixa</strong> é o recebido menos as despesas pagas. <strong>Faturamento</strong> é o que foi atendido no mês, pago ou não. <strong>Resultado operacional</strong> é o faturamento menos despesas e comissões do mês.
       </p>
       <Suspense fallback={<div className="fin-skeleton" style={{ height: 180 }} />}>
         <FinanceGraficos serieMensal={serieMensal} diario={diario} />

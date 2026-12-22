@@ -10,13 +10,14 @@ import { openWhatsApp } from '../utils/whatsapp'
 import { msgLembrete, msgRetornoLembrete } from '../utils/bookingMessages'
 import { toDateInputValue } from '../utils/dates'
 import { computeDeposit } from '../utils/deposit'
+import { precisaAtualizar } from '../utils/precisaAtualizar.js'
 import {
   enqueueWaitlistAvailable,
   marcarEnvioManual,
   syncAppointmentNotifications,
 } from './notificationService.js'
 
-const AVISO_SQL_040 = 'Rode o SQL 040 no Supabase para o financeiro gravar a cobrança.'
+const AVISO_SQL_040 = 'O horário foi salvo, mas a cobrança não entrou no financeiro. Fale com o suporte.'
 
 export function rpcAusente(error) {
   const message = error?.message || ''
@@ -59,7 +60,7 @@ async function consumirCupomLegado(supabase, couponId) {
   if (max != null && used >= max) return { ok: false, error: 'Cupom esgotado ou inválido.' }
   const { error: updErr } = await supabase.from('coupons').update({ uses_count: used + 1 }).eq('id', couponId)
   if (updErr) return { ok: false, error: updErr.message }
-  return { ok: true, avisoCupom: 'Rode o SQL 043 no Supabase (cupom atômico).' }
+  return { ok: true, avisoCupom: precisaAtualizar('043') }
 }
 
 async function syncQuiet(supabase, appointment, options) {
@@ -193,7 +194,7 @@ export async function criarAgendamento(supabase, {
       duration_minutes: item.duration_minutes,
       position: item.position,
     })))
-    if (itensErr) avisoItens = 'Rode as migrations 047 a 049 para gravar todos os serviços do atendimento.'
+    if (itensErr) avisoItens = 'O horário foi salvo, mas só com o primeiro serviço. Fale com o suporte.'
   }
 
   if (couponId && !cupomViaRpc) {
@@ -229,7 +230,7 @@ export async function marcarSinalPago(supabase, agendamento, amount) {
   if (error) {
     return {
       ok: false,
-      error: error.message?.includes('deposit_') ? 'Rode o SQL 039 no Supabase (sinal PIX).' : error.message,
+      error: error.message?.includes('deposit_') ? precisaAtualizar('039') : error.message,
     }
   }
   return { ok: true }
@@ -297,7 +298,7 @@ export async function concluirAtendimento(supabase, { agendamento, metodo }) {
         payment_method: agendamento.payment_method || null,
         ...(agendamento.deposit_status ? { deposit_status: agendamento.deposit_status } : {}),
       }).eq('id', agendamento.id)
-      return { ok: false, error: pkgErr.message.includes('package_') ? 'Rode o SQL 028 no Supabase (pacote).' : pkgErr.message }
+      return { ok: false, error: pkgErr.message.includes('package_') ? precisaAtualizar('028') : pkgErr.message }
     }
   }
 
@@ -485,7 +486,7 @@ export async function registrarLembreteRetorno(supabase, { agendamento, workspac
     remind_on: toDateInputValue(d),
   })
   if (error) {
-    return { ok: false, error: error.message.includes('followup') ? 'Rode o SQL 028 no Supabase (retorno).' : error.message }
+    return { ok: false, error: error.message.includes('followup') ? precisaAtualizar('028') : error.message }
   }
   return { ok: true }
 }

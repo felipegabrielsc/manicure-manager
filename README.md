@@ -283,6 +283,8 @@ Peça um **novo** e-mail de recuperação depois de salvar. Links antigos contin
 
 O HTML do reset **não** vai no código do site. No Supabase → **Authentication** → **Email Templates** → **Reset password**, cole o arquivo `supabase/templates/recovery.html`. Deixe o assunto algo como: `Sua nova senha · Agenda Manicure`. O botão usa `{{ .ConfirmationURL }}`.
 
+Confirmação e código de acesso: cole `confirmation.html` em **Confirm signup** e `magic_link.html` em **Magic Link**. Passo a passo da `051` em `docs/07-instalacao-deploy.md`.
+
 ## Deploy
 
 ```bash

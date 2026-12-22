@@ -52,7 +52,7 @@ Cron: header `x-cron-secret` ou bearer igual a `CRON_SECRET` ou service role. We
 
 ## I. Erros
 
-`no_connection` deixa a linha pendente. Fila parada na Configurações reenfileira sem abrir WhatsApp. Push sem permissão do browser não assina.
+`no_connection` deixa a linha pendente. Fila parada na Configurações reenfileira sem abrir WhatsApp. Push sem permissão do browser não assina. E-mail sem provedor vira `cancelled` (`email_not_configured`).
 
 ## J. Testes
 

@@ -51,3 +51,7 @@ Tipo de negócio (`business_type`, 046) muda sugestões e exemplos. Bloqueio pod
 ## Regras do link (050)
 
 No cartão do link: "Ver como a cliente vê" e o bloco "Regras do link" (antecedência mínima, dias abertos, intervalo entre horários, prazo para a cliente mudar, recado antes de confirmar). Só a dona edita. Sem a `050` no banco o bloco não aparece. Salva direto em `profiles`.
+
+## Salvar único e aparência (051)
+
+Um só salvar para dados, regras do link, horários e aparência. A tela compara o formulário com o retrato do que está gravado; se difere, `AlteracoesNaoSalvas.jsx` mostra a barra e segura a saída (`useBlocker`, por isso o `createBrowserRouter`, e `beforeunload`). Gravam na hora: abrir/fechar agenda, bloqueios, fotos da galeria, legendas e avaliações.

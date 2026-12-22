@@ -2,7 +2,7 @@
 
 ## A. Objetivo
 
-A cliente marca sozinha, sem conta: escolhe serviços, profissional, dia e hora, deixa nome e WhatsApp e recebe um link para ver, pôr na agenda do celular, remarcar ou cancelar. O salão aceita ou recusa na Agenda.
+A cliente marca sozinha: escolhe serviços, profissional, dia e hora, confirma o e-mail com um código (conta sem senha, `051`) e recebe um link para ver, pôr na agenda do celular, remarcar ou cancelar. O salão aceita ou recusa na Agenda.
 
 ## B. Arquitetura interna
 
@@ -54,6 +54,10 @@ A cliente pode escolher até 5 serviços e a profissional, ou "Qualquer profissi
 
 ## Comparação com outros sistemas (dez/2026)
 
-Sistemas grandes do mercado pedem conta (e-mail e senha) para fechar o horário. Aqui a cliente só deixa nome e WhatsApp e gerencia tudo pelo link do horário. Diferenciais: barra de resumo fixa, "Primeiro horário livre", "Repetir o último" sem cadastro, regras do link configuráveis pelo salão e remarcação pela própria cliente.
+Sistemas grandes do mercado pedem conta (e-mail e senha) para fechar o horário. Aqui a conta também é obrigatória desde a `051`, mas sem senha: um código por e-mail no meio do fluxo, uma vez por aparelho. O link do horário continua abrindo sem login. Diferenciais: barra de resumo fixa, "Primeiro horário livre", "Repetir o último" sem cadastro, regras do link configuráveis pelo salão e remarcação pela própria cliente.
 
 Limitação: horários calculados no fuso America/Sao_Paulo.
+
+## Página do salão e área da cliente (051)
+
+`SiteSalao.jsx` desenha `/perfil/:userId` e a prévia do editor. Tema em `src/utils/siteTema.js`; animações só em CSS (`FundoAnimado.jsx`, `site.css`), paradas com `prefers-reduced-motion`. As cores valem no agendamento por `useMarca`. `MinhaConta.jsx` é `/minha-conta`.

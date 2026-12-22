@@ -4,6 +4,7 @@ import { json } from '../_shared/cors.ts'
 import { morningSaoPauloIso } from '../_shared/whatsapp/format.ts'
 import { createWhatsAppProvider } from '../_shared/whatsapp/provider.ts'
 import { allowSend, classifySendResult, comLinkDoHorario, dispatchLogEntry, STUCK_SENDING_MS, TIPOS_COM_LINK_DO_HORARIO, WHATSAPP_BURST_LIMIT } from '../../../src/application/dispatchPolicy.js'
+import { classificarEnvioEmail, montarEmailHorario, remetente } from '../../../src/application/emailHorario.js'
 import { retryAfterFailure } from '../../../src/application/notificationPlan.js'
 
 function authorized(req: Request) {
@@ -174,6 +175,44 @@ async function logDispatch(admin: ReturnType<typeof createClient>, entry: Return
   await admin.from('notification_attempts').insert(entry)
 }
 
+/** Envia o e-mail da cliente pelo Resend. O endereço vem do Auth, não do payload. */
+async function sendEmail(admin: ReturnType<typeof createClient>, row: { id: string; type: string; idempotency_key?: string; payload?: Record<string, unknown> }) {
+  const apiKey = Deno.env.get('RESEND_API_KEY') || ''
+  const from = remetente(Deno.env.get('EMAIL_FROM'), row.payload?.business_name)
+  // Sem provedor: descarta. Guardar encheria a fila e o aviso sairia velho.
+  if (!apiKey || !from) return { outcome: 'cancelled', reason: 'email_not_configured' }
+
+  const userId = String(row.payload?.client_user_id || '')
+  const { data, error } = userId ? await admin.auth.admin.getUserById(userId) : { data: null, error: null }
+  if (error && (error.status || 0) >= 500) return { outcome: 'retry', reason: 'auth_unavailable' }
+  const user = data?.user
+  if (!user?.email || !user.email_confirmed_at) return { outcome: 'cancelled', reason: 'no_confirmed_email' }
+
+  const mail = montarEmailHorario({ type: row.type, payload: row.payload, baseUrl: Deno.env.get('PUBLIC_APP_URL') })
+  if (!mail) return { outcome: 'failed', reason: 'unsupported_type' }
+
+  let status = 0
+  let messageId: string | null = null
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': String(row.idempotency_key || row.id).slice(0, 256),
+      },
+      body: JSON.stringify({ from, to: [user.email], ...mail }),
+      signal: AbortSignal.timeout(10000),
+    })
+    status = res.status
+    const body = await res.json().catch(() => null)
+    messageId = body?.id || null
+  } catch (err) {
+    console.error('email fail', (err as Error).name)
+  }
+  return { outcome: classificarEnvioEmail(status), reason: `email_${status || 'network'}`, messageId }
+}
+
 async function markLegacy(admin: ReturnType<typeof createClient>, row: { appointment_id?: number; type: string }, nowIso: string) {
   if (!row.appointment_id) return
   if (row.type === 'appointment_created') {
@@ -227,7 +266,29 @@ Deno.serve(async (req) => {
 
     const payload = row.payload || {}
 
-    if (row.channel === 'email' || row.channel === 'sms') {
+    if (row.channel === 'email') {
+      const result = await sendEmail(admin, row)
+      const at = new Date()
+      const tentativa = (row.attempts || 0) + 1
+      const decision = result.outcome === 'retry' ? retryAfterFailure(tentativa, at) : null
+      const status = decision?.status || result.outcome
+      await admin.from('notifications').update({
+        status,
+        error_message: status === 'sent' ? null : result.reason,
+        updated_at: at.toISOString(),
+        ...(status === 'sent' ? { sent_at: at.toISOString(), provider: 'resend', provider_message_id: result.messageId || null } : {}),
+        ...(decision ? { attempts: tentativa, next_attempt_at: decision.nextAttemptAt ?? new Date().toISOString() } : {}),
+      }).eq('id', row.id)
+      await logDispatch(admin, dispatchLogEntry({
+        workspaceId: row.user_id, notificationId: row.id, type: row.type, channel: row.channel, status, attempt: tentativa,
+      }))
+      if (status === 'sent') sent += 1
+      else if (status === 'failed') failed += 1
+      else held += 1
+      continue
+    }
+
+    if (row.channel === 'sms') {
       await admin.from('notifications').update({
         status: 'failed',
         error_message: 'unsupported_channel',
@@ -330,7 +391,7 @@ Deno.serve(async (req) => {
       await admin.from('notifications').update({
         status: decision.status,
         attempts: (row.attempts || 0) + 1,
-        next_attempt_at: decision.nextAttemptAt,
+        next_attempt_at: decision.nextAttemptAt ?? new Date().toISOString(),
         error_message: result.error || 'gateway_down',
         updated_at: new Date().toISOString(),
       }).eq('id', row.id)
@@ -345,7 +406,7 @@ Deno.serve(async (req) => {
       await admin.from('notifications').update({
         status: decision.status,
         attempts: (row.attempts || 0) + 1,
-        next_attempt_at: decision.nextAttemptAt,
+        next_attempt_at: decision.nextAttemptAt ?? new Date().toISOString(),
         error_message: 'VAPID ausente',
         updated_at: new Date().toISOString(),
       }).eq('id', row.id)
@@ -380,7 +441,7 @@ Deno.serve(async (req) => {
     await admin.from('notifications').update({
       status: decision.status,
       attempts: (row.attempts || 0) + 1,
-      next_attempt_at: decision.nextAttemptAt,
+      next_attempt_at: decision.nextAttemptAt ?? new Date().toISOString(),
       error_message: result.reason || 'push_failed',
       updated_at: new Date().toISOString(),
     }).eq('id', row.id)

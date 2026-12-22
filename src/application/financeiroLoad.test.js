@@ -356,11 +356,11 @@ describe('consultas do financeiro', () => {
 })
 
 describe('carregamento secundário', () => {
-  it('isola erro de auditoria e ainda monta equipe, meta e caixa', async () => {
+  it('isola erro do estoque e ainda monta equipe, meta e caixa', async () => {
     const supabase = cliente((estado) => {
       if (estado.table === 'staff_members') return { data: [{ id: 'ana', name: 'Ana' }], error: null }
       if (estado.table === 'financial_goals') return { data: { target_amount: 500 }, error: null }
-      if (estado.table === 'financial_audit_log') return { data: null, error: { message: 'audit' } }
+      if (estado.table === 'inventory_items') return { data: null, error: { message: 'estoque' } }
       if (estado.table === 'financial_payments') {
         return { data: [pagamento({ amount: 40, received_at: `${toDateInputValue()}T15:00:00-03:00` })], error: null }
       }
@@ -374,7 +374,7 @@ describe('carregamento secundário', () => {
     })
     expect(secundario.staffList[0].name).toBe('Ana')
     expect(secundario.metaMes).toBe(500)
-    expect(secundario.erros.auditoria).toMatch(/auditoria/i)
+    expect(secundario.erros.estoque).toMatch(/estoque/i)
     expect(secundario.caixaHoje.entradas).toBe(40)
     const historico = supabase.chamadas.find((item) => item.op === 'in' && item.table === 'appointments')
     expect(historico.filtros).toEqual(expect.arrayContaining([

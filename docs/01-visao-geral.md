@@ -48,7 +48,7 @@ src/utils/                   agenda, planos, datas, mensagens
 src/context/                 perfil da sessão
 supabase/migrations/         SQL incremental, 001 a 041
 supabase/functions/          Mercado Pago, fila, push e WhatsApp
-supabase/templates/          e-mail de recuperação de senha
+supabase/templates/          e-mails de senha, confirmação e código de acesso
 ```
 
 Não existe camada HTTP própria. O browser fala com o Supabase usando a chave anon. Operações privilegiadas passam por RPC `SECURITY DEFINER` ou por Edge Function com service role.
@@ -107,3 +107,5 @@ Agenda, Novo Agendamento, Login, Landing e as páginas públicas são import est
 `README.md` descreve operação e está útil, mas a lista de SQL parava na `039`. `040_financeiro_recebimentos.sql` e `041_financeiro_indices.sql` existem. O README também diz que o CI roda em todo push. O arquivo `.github/workflows/ci.yml` dispara em push na `main` e em pull request.
 
 `docs/arquivo/plano-de-acao.md` é um plano antigo arquivado. Não descreve o código atual e não deve ser usado como especificação.
+
+

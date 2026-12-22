@@ -54,7 +54,7 @@ export default function RedefinirSenha() {
 
       timer = setTimeout(() => {
         if (!cancelled) {
-          setLinkErro('Este link expirou ou não é válido. Peça um novo em Esqueci a senha. No Supabase → Authentication → URL Configuration, Site URL deve ser o site publicado (Vercel), não localhost.')
+          setLinkErro('Este link expirou ou não é válido. Peça um novo em Esqueci a senha.')
         }
       }, 8000)
     }

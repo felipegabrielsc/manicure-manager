@@ -65,3 +65,7 @@ Qualquer mudança em `roundMoney`, status ou na lista de colunas de `transaction
 ## Multissegmento e auditoria (045–049)
 
 Comissão por item (049): cada serviço usa a própria comissão ou, sem ela, a da profissional. Desconto dividido proporcionalmente.
+
+## Auditoria legível (051)
+
+`src/utils/auditoria.js` transforma `listar_auditoria` em frases (quem, o quê, antes → depois) e junta em uma linha o que mudou na mesma ação.

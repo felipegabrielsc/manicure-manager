@@ -97,3 +97,9 @@ O código não declara o schedule. Se o painel não tiver o job, nada é enviado
 | `whatsapp-webhook` | gateway | `WHATSAPP_WEBHOOK_SECRET` |
 
 Não há outro webhook no código.
+
+## E-mail (Resend e Auth)
+
+1. Avisos de horário: `notification-dispatch` chama `https://api.resend.com/emails` com `RESEND_API_KEY` e `EMAIL_FROM` (domínio verificado). O remetente mostra o nome do salão. Sem os secrets a linha vira `cancelled` com `email_not_configured`.
+2. Códigos de confirmação e de acesso: saem do Supabase Auth, pelo SMTP configurado no painel. O SMTP padrão do Supabase tem limite baixo e não serve para produção: sem código, ninguém marca horário.
+3. Diagnóstico: `notifications` com `channel = 'email'`, coluna `error_message`.

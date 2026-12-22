@@ -16,7 +16,7 @@ Invalidação do financeiro: pagamento, despesa, estorno, comissão e troca de u
 
 ## Carga
 
-`financeiroLoad.js` separa consulta principal e secundária. A principal pinta o resumo. A secundária preenche auditoria, estoque, equipe, caixa de hoje, meta e clientes anteriores. Gráficos são `React.lazy` em `FinanceGraficos.jsx` e `FinanceOverview.jsx`.
+`financeiroLoad.js` separa consulta principal e secundária. A principal pinta o resumo. A secundária preenche estoque, equipe, caixa de hoje, meta e clientes anteriores. A auditoria carrega sozinha em `AuditoriaRecente.jsx`, só na aba Relatórios. Gráficos são `React.lazy` em `FinanceGraficos.jsx` e `FinanceOverview.jsx`.
 
 A Agenda não usa esse cache. Cada visita à data busca de novo.
 
